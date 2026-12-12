@@ -35,6 +35,12 @@ assert.equal(await shown(), 50); assert.match(await inApp(`return D.getElementBy
 assert.match(await inApp(`return D.querySelector('[data-f="all"]').textContent`), /All 130/);
 await inApp(`D.getElementById("more").click()`); await until(`${D}.querySelectorAll(".jc").length === 100`); console.log("1 only 50 cards at first, more on a click");
 
+// "Back to top" shows only after scrolling down, stays clear of messages, and goes to the top
+const topShown = () => inApp(`return D.getElementById("totop").offsetHeight > 0`);
+assert.equal(await topShown(), false); await inApp(`W.scrollTo(0, 3000)`); await until(`${D}.getElementById("totop").offsetHeight > 0`);
+assert.ok(await inApp(`W.toast("hi"); const t=D.querySelector(".toast"), ok=t.getBoundingClientRect().bottom <= D.getElementById("totop").getBoundingClientRect().top; t.remove(); return ok`));
+await inApp(`D.getElementById("totop").click()`); await until(`${W}.scrollY === 0`); await until(`${D}.getElementById("totop").offsetHeight === 0`); console.log("1b back to top");
+
 await inApp(`const t=D.querySelector(".jc textarea"); t.closest(".jc").id="job-"+t.closest(".jc").dataset.id; W.openJob(t.closest(".jc")); t.value="typed"; W.kept=t`);
 await inApp(`W.setSort("newest")`); await sleep(500);
 assert.equal(await inApp(`return W.kept.isConnected && W.kept.value`), "typed");

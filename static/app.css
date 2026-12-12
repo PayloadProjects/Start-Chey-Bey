@@ -144,6 +144,10 @@ details.prompt textarea { font-family: var(--mono); font-size: 12px; min-height:
 
 /* ---------- Toasts ---------- */
 #toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 8px; }
+#totop { order: 1; align-self: flex-end; border-radius: 999px; box-shadow: var(--shadow-lg); }  /* messages stack above it */
+#totop[hidden] { display: none; }
+body.split #toasts { right: calc(var(--rpanel-w) + 20px); }  /* beside the open resume, not on top of it */
+body:has(.bulk.on, .undo.on) #toasts { bottom: 88px; }  /* above the bar at the bottom, which can reach this far right */
 .toast { display: flex; gap: 10px; align-items: flex-start; max-width: 420px; background: #111827; color: #fff; padding: 11px 14px; border-radius: 10px; box-shadow: var(--shadow-lg); font-size: 13px; animation: toast-in .2s ease-out; }
 .toast.err { background: #7a271a; }
 .toast button { background: transparent; border: 0; color: #fff; opacity: .7; padding: 0 0 0 6px; box-shadow: none; }

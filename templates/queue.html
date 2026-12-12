@@ -559,7 +559,7 @@ Thanks,
 </main>
   </div>
 </div>
-<div id="toasts"></div>
+<div id="toasts"><button type="button" id="totop" onclick="window.scrollTo({top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})" hidden>↑ Back to top</button></div>
 <div class="pal-bg" id="palBg" hidden onclick="if (event.target === this) closePal()">
   <div class="pal">
     <input id="palIn" placeholder="Type a company, recruiter, phone number or a command…" autocomplete="off">
@@ -691,6 +691,11 @@ Thanks,
   if (q.get("error")) toast(q.get("error"), true);
   if (q.has("info") || q.has("error")) { q.delete("info"); q.delete("error"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
 })();
+// "Back to top" shows once the page is scrolled down.
+{
+  const b = document.getElementById("totop"), look = () => { b.hidden = scrollY < 400; };
+  addEventListener("scroll", look, {passive: true}); look();
+}
 // Sidebar collapses to an icon rail (toggle at its bottom, or ⌘\ / Ctrl+\ / [). The choice is remembered.
 function toggleSidebar(force) {
   const html = document.documentElement;
