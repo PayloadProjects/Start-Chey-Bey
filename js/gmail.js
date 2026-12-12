@@ -3,6 +3,7 @@
 // kept in memory only: never in the jobs file, never on disk. It can read emails and write drafts or send; not delete.
 import { automatedSender, tame } from "./extract.js";
 import { unescapeHtml } from "./py.js";
+import { RX } from "./gen/data.js";
 import { emailId, sameAccount } from "./pipeline.js";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
@@ -63,9 +64,10 @@ async function problem(res) {
 }
 const limited = async res => res.status === 429 || (res.status === 403 && /rate|quota/i.test(await res.clone().text()));
 
-/** Gmail allows 6,000 points a minute for each person. Waits its turn so a first check of a full month doesn't hit that. */
+/** Gmail allows 6,000 points a minute for each person. Waits its turn so a first check of a full month doesn't hit that:
+ *  the points saved up for a quick start (max) and a minute's worth together stay at 6,000. */
 class Pace {
-  constructor(perMinute) { this.rate = perMinute / 60000; this.max = perMinute / 4; this.points = this.max; this.at = Date.now(); }
+  constructor(perMinute) { this.rate = perMinute / 60000; this.max = perMinute / 9; this.points = this.max; this.at = Date.now(); }
   async take(n) {
     const t = Date.now();
     this.points = Math.min(this.max, this.points + (t - this.at) * this.rate) - n; this.at = t;
@@ -75,7 +77,7 @@ class Pace {
 
 export class Gmail {
   /** owner(): the account the open jobs file belongs to. Nothing is read or written for any other account. */
-  constructor(auth, owner) { this.auth = auth; this.owner = owner; this.pace = new Pace(5000); }
+  constructor(auth, owner) { this.auth = auth; this.owner = owner; this.pace = new Pace(5400); }
   /** Stops unless the account signed in right now is the one the open jobs file belongs to. */
   check() {
     if (!this.auth.address) throw new SignInNeeded();
@@ -108,12 +110,12 @@ export class Gmail {
     }
   }
 
-  /** The ids of the emails from the last `days` days that you didn't send, newest first. */
-  async list(days, limit = 3000) {
+  /** The ids of the emails from the last `days` days that you didn't send, newest first. search: only those that match it. */
+  async list(days, search = "", limit = 3000) {
     const ids = [];
     let page = "";
     do {
-      const q = new URLSearchParams({ q: `newer_than:${days}d -from:me -in:drafts`, maxResults: "500", ...(page && { pageToken: page }) });
+      const q = new URLSearchParams({ q: `newer_than:${days}d -from:me -in:drafts ${search}`.trim(), maxResults: "500", ...(page && { pageToken: page }) });
       const r = await this.call("messages?" + q, 5);
       ids.push(...(r.messages || []).map(m => m.id));
       page = r.nextPageToken || "";
@@ -236,6 +238,14 @@ export function buildMime({ from, to, subject, body, original = {}, file, filena
 }
 
 // ---------- Checking for new jobs ----------
+const JOB_WORDS = /\((.*)\)/.exec(RX.extract_JOB_WORDS.source)[1].split("|");
+// Roughly extract.js's automatedSender. Gmail's search is loose, so this only decides what is read last.
+const AUTOMATED = 'from:(noreply OR "no-reply" OR donotreply OR "do-not-reply" OR notification OR notifications OR notify OR alert OR alerts OR jobalerts OR "mailer-daemon" OR postmaster OR newsletter OR newsletters OR digest OR invitation OR invitations OR news OR enews)';
+/** Does the work for each item, a few at a time. */
+const each = (items, work) => {
+  let at = 0;
+  return Promise.all(Array.from({ length: 6 }, async () => { while (at < items.length) await work(items[at++]); }));
+};
 /** Checks Gmail when asked and every so often while the tab is open. It only reads; it never sends or drafts. */
 export class Checker {
   constructor(app, gmail, { onProgress = () => {}, onDone = () => {} } = {}) {
@@ -265,31 +275,50 @@ export class Checker {
     }
     if (counts && byHand) this.onDone(summary(counts, this.app.settings.days_back));
   }
+  /** The order to read a lot of emails in: likely jobs first (3 job words, as parseEmail wants), no-reply senders last.
+   *  A search costs 5 points for 500 emails and reading one costs 60. Every email is still read, so a wrong guess loses nothing. */
+  async plan(fresh) {
+    const days = this.app.settings.days_back, words = new Map(), automated = new Set();
+    this.onProgress(`Found ${fresh.length} new emails. Picking out the likely jobs to read first…`);
+    await each([AUTOMATED, ...JOB_WORDS.map(w => `"${w}"`)], async search => {
+      if (this.stopped) return;
+      for (const id of await this.gmail.list(days, search)) if (search === AUTOMATED) automated.add(id); else words.set(id, (words.get(id) || 0) + 1);
+    });
+    const likely = [], rest = [], last = [];
+    for (const id of fresh) (automated.has(id) ? last : words.get(id) >= 3 ? likely : rest).push(id);
+    return { order: [...likely, ...rest, ...last], likely: likely.length, automated };
+  }
   async run() {
     const { app, gmail } = this, seen = app.db.gmail_seen, c = { in_window: 0, already: 0, queued: 0, skipped: 0, errors: 0, reasons: {} };
     const ids = await gmail.list(app.settings.days_back), fresh = ids.filter(id => !Object.hasOwn(seen, id));
     c.in_window = ids.length; c.already = ids.length - fresh.length;
-    let done = 0, at = 0, failed = null;
+    const { order, likely, automated } = fresh.length > 100 ? await this.plan(fresh) : { order: fresh, likely: 0 };
+    // Asking for the headers first only pays off when the email probably needn't be read whole: a no-reply sender, or one
+    // the jobs file has already (an older file knows its emails, but not their Gmail ids).
+    const known = Object.keys(app.db.emails).length - Object.keys(seen).length > fresh.length / 3;
+    let done = 0, failed = null;
     const one = async id => {
-      const head = toEmail(await gmail.headers(id)), key = await emailId(head);
+      const headFirst = !automated || known || automated.has(id);
+      const head = toEmail(await (headFirst ? gmail.headers(id) : gmail.full(id))), key = await emailId(head);
       if (app.get(key)) c.already++;
       else {
         // no-reply and alert senders are never a job, so the whole email isn't fetched
-        const email = automatedSender(head.from) ? head : toEmail(await gmail.full(id)), r = await app.addEmail({ ...email, id: key });
+        const email = !headFirst || automatedSender(head.from) ? head : toEmail(await gmail.full(id)), r = await app.addEmail({ ...email, id: key });
         if (r.outcome === "queued") { c.queued++; this.events.push({ seq: ++this.seq, ...r.job }); this.events.splice(0, this.events.length - 200); }
         else if (r.outcome === "skipped") { c.skipped++; c.reasons[r.reason] = (c.reasons[r.reason] || 0) + 1; }
         else if (r.outcome === "error") c.errors++;
         else c.already++;
       }
       seen[id] = 1; app.changed();
-      if (fresh.length > 5) this.onProgress(`Reading your emails: ${++done} of ${fresh.length}. New jobs show up as they're found.`);
+      done++;
+      if (done < likely) this.onProgress(`Reading your likely job emails first: ${done} of ${likely}. New jobs show up as they're found.`);
+      else if (likely) this.onProgress(`Your likely job emails are in. Checking the rest, in case one was missed: ${done - likely} of ${fresh.length - likely}.`);
+      else if (fresh.length > 5) this.onProgress(`Reading your emails: ${done} of ${fresh.length}. New jobs show up as they're found.`);
     };
-    await Promise.all(Array.from({ length: 6 }, async () => {  // a few at a time
-      while (at < fresh.length && !failed && !this.stopped) {
-        const id = fresh[at++];
-        try { await one(id); } catch (e) { if (e.status === 404) seen[id] = 1; else failed ||= e; }
-      }
-    }));
+    await each(order, async id => {
+      if (failed || this.stopped) return;
+      try { await one(id); } catch (e) { if (e.status === 404) seen[id] = 1; else failed ||= e; }
+    });
     if (failed) throw failed;
     return c;
   }

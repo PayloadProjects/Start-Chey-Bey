@@ -38,8 +38,9 @@ Google needs to know which website is asking. Do this in <https://console.cloud.
 When you sign in, Google says the app isn't verified. It's your own app, so choose **Continue**, and tick **both** boxes
 (read emails, manage drafts and send emails).
 
-The first check of a full month can take 15 minutes or more, because Google limits how fast a person's mail can be read. Jobs
-appear as they're found, and later checks take seconds.
+The first check of a full month reads the likely job emails first, which should take a few minutes. The rest are then checked
+in case one was missed. That part can take 10 minutes or more, because Google limits how fast a person's mail can be read.
+Jobs appear as they're found, and later checks take seconds.
 
 Limits while the app is "Testing": only people you list as test users can sign in, 100 at most, and Google asks for consent
 again every 7 days. Opening it to everyone means Google's verification, and for reading Gmail that includes a security review.
@@ -125,6 +126,10 @@ python3 tests/mail_test.py
 
 ```bash
 node tests/security_test.mjs
+```
+
+```bash
+node tests/speed_test.mjs
 ```
 
 ```bash
