@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Start-Chey-Bey</title>
+<link rel="stylesheet" href="/static/app.css?v={{ css_version() if css_version is defined else 1 }}">
+<style>
+  body { display: block; padding: 18px 20px; background: var(--bg, #f7f8fa); }
+  .q { font-size: 14px; line-height: 1.45; }
+  .q b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .q.ok b { color: #15803d; } .q.err b { color: #b91c1c; }
+  .q .acts { margin-top: 12px; display: flex; gap: 8px; }
+  .q .muted { color: #6b7280; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<!-- Opened by the "Send to Start-Chey-Bey" bookmark from Google Chat. It adds the job, tells the open app tab
+     to show it, and closes itself, so you stay in Chat and no new tab piles up. -->
+<div class="q" id="q"><b>Adding the job…</b></div>
+<script>
+const q = document.getElementById("q");
+const channel = new BroadcastChannel("jobreplies");
+function show(cls, title, text, actions) {
+  q.className = "q " + cls; q.innerHTML = "<b></b><div></div><div class='acts'></div>";
+  q.children[0].textContent = title; q.children[1].textContent = text;
+  (actions || []).forEach(([label, fn]) => { const b = document.createElement("button"); b.className = "small-btn";
+    b.textContent = label; b.onclick = fn; q.children[2].appendChild(b); });
+}
+// If the app is not open in any tab, open it on this job (this window becomes that tab).
+function openInApp(id) { location.href = "/?view=chat" + (id ? "#job-" + id : ""); }
+(async () => {
+  let [text, by] = location.hash.slice(6).split("&by=");
+  try { text = decodeURIComponent(text || ""); by = decodeURIComponent(by || ""); } catch (e) {}
+  history.replaceState(null, "", location.pathname);
+  if (!text.trim()) { show("err", "Nothing was selected", "Highlight the job description in Google Chat first, then click the bookmark.", [["Close", () => close()]]); return; }
+  const body = new FormData(); body.append("text", text); body.append("shared_by", by);
+  let res, data;
+  try { res = await fetch("/chat/add", {method: "POST", body, headers: {"X-Requested-With": "fetch"}}); data = await res.json(); }
+  catch (e) { show("err", "Couldn't add it", "Is the app still running?", [["Close", () => close()]]); return; }
+  // Is the app open in another tab? It answers on the shared channel.
+  let appOpen = false; channel.onmessage = e => { if (e.data && e.data.type === "here") appOpen = true; };
+  channel.postMessage({type: data.ok ? "added" : "exists", id: data.id, info: data.ok ? data.info : data.error, title: data.title || "", status: data.status || ""});
+  await new Promise(r => setTimeout(r, 300));
+  if (data.ok) {
+    show("ok", "✓ Added to From chat", (data.title ? data.title + ". " : "") + (data.shared_by ? "Shared by " + data.shared_by + ". " : "")
+         + (data.to ? "Will email " + data.to + "." : "No email address found; add one before applying."),
+         [["Open it", () => openInApp(data.id)], ["Close", () => close()]]);
+    if (appOpen) setTimeout(() => close(), 2500);
+  } else {
+    show("err", data.error || "Couldn't add it", data.id ? "" : "", data.id ? [["Open it", () => openInApp(data.status === "pending_review" ? data.id : "")], ["Close", () => close()]] : [["Close", () => close()]]);
+  }
+  if (!data.ok) return;
+  const p = document.createElement("div"); p.className = "muted"; p.style.marginTop = "10px";
+  p.textContent = appOpen ? "It's in your Start-Chey-Bey tab. This window closes by itself." : "Start-Chey-Bey isn't open in a tab, so click Open it to review it.";
+  q.appendChild(p);
+})();
+</script>
+</body>
+</html>

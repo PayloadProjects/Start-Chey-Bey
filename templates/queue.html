@@ -1,0 +1,1598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ {"review": "From email", "chat": "From chat", "sent": "Sent", "submissions": "Submissions", "notes": "Notes", "resumes": "Resumes", "templates": "Templates", "skipped": "Not applying", "vendors": "Vendors", "settings": "Settings"}[view] }} · Start-Chey-Bey</title>
+<link rel="stylesheet" href="/static/app.css?v={{ css_version() if css_version is defined else 1 }}">
+<script>if (localStorage.getItem("sideCollapsed") === "1") document.documentElement.classList.add("side-collapsed");</script>
+</head>
+<body>
+{% set titles = {
+  "review": ("From email", "Job emails from recruiters waiting for your reply"),
+  "chat": ("From chat", "Jobs shared by " ~ by if by and by != nobody else "Jobs your colleagues shared in Google Chat"),
+  "sent": ("Sent" if settings.send_enabled else "Sent / drafted", "Every job you replied to"),
+  "submissions": ("Submissions", "Jobs a vendor submitted you for"),
+  "notes": ("Notes", "Call notes and anything else to remember"),
+  "resumes": ("Resumes", "Read from the folder you picked; each job gets the best match"),
+  "templates": ("Reply templates", "Wording for your replies"),
+  "skipped": ("Not applying", "Jobs you passed on"),
+  "settings": ("Settings", "Your details, test mode, Gmail and your jobs file"),
+  "vendors": ("Vendors", "Vendor companies, their recruiters, and the jobs and places you applied for with them"),
+} %}
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span><span class="nl">Start-Chey-Bey</span></div>
+    <nav class="nav">
+      <a href="/" class="{{ 'on' if view == 'review' }}" data-tip="From email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg> <span class="nl">From email</span> <span class="ucount" title="Unread" {{ 'hidden' if not unread.review }}>{{ unread.review }}</span><span class="count">{{ counts.review }}</span></a>
+      <a href="/?view=chat" class="{{ 'on' if view == 'chat' }}" data-tip="From chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> <span class="nl">From chat</span> <span class="ucount" title="Unread" {{ 'hidden' if not unread.chat }}>{{ unread.chat }}</span><span class="count">{{ counts.chat }}</span></a>
+      <a href="/?view=sent" class="{{ 'on' if view == 'sent' }}" data-tip="{{ "Sent" if settings.send_enabled else "Sent / drafted" }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> <span class="nl">{{ "Sent" if settings.send_enabled else "Sent / drafted" }}</span> <span class="count">{{ sent|length }}</span></a>
+      <a href="/?view=submissions" class="{{ 'on' if view == 'submissions' }}" data-tip="Submissions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg> <span class="nl">Submissions</span> <span class="count">{{ submissions|length }}</span></a>
+      <a href="/?view=vendors" class="{{ 'on' if view == 'vendors' }}" data-tip="Vendors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1M10 21v-3h4v3"/></svg> <span class="nl">Vendors</span></a>
+      <a href="/?view=notes" class="{{ 'on' if view == 'notes' }}" data-tip="Notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg> <span class="nl">Notes</span> <span class="count">{{ notes|length }}</span></a>
+      <div class="navlabel"><span class="nl">Setup</span></div>
+      <a href="/?view=resumes" class="{{ 'on' if view == 'resumes' }}" data-tip="Resumes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg> <span class="nl">Resumes</span> <span class="count">{{ resumes|length }}</span></a>
+      <a href="/?view=templates" class="{{ 'on' if view == 'templates' }}" data-tip="Templates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg> <span class="nl">Templates</span> <span class="count">{{ templates|length }}</span></a>
+      <a href="/?view=skipped" class="{{ 'on' if view == 'skipped' }}" data-tip="Not applying"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg> <span class="nl">Not applying</span> <span class="count">{{ not_applying|length }}</span></a>
+      <a href="/?view=settings" class="{{ 'on' if view == 'settings' }}" data-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg> <span class="nl">Settings</span></a>
+    </nav>
+    {# When each badge's items came in, so the badges can count only the dates picked in the date filter (script near "Sidebar badges"). #}
+    <script id="nav-stamps" type="application/json">{{ nav_stamps|tojson }}</script>
+    <div class="sidebar-foot">
+      {% if settings.test_recipient %}
+      <div class="mode" data-tip="Test mode: replies go only to {{ settings.test_recipient }}"><span class="dot" style="background:#f79009"></span><div class="nl"><b>Test mode</b>Replies go only to <span class="addr">{{ settings.test_recipient }}</span></div></div>
+      {% else %}
+      <div class="mode" data-tip="Live: replies go to recruiters"><span class="dot" style="background:#12b76a"></span><div class="nl"><b>Live</b>Replies go to recruiters</div></div>
+      {% endif %}
+      <div class="mode" data-tip="{{ 'Sending on: Approve sends the email' if settings.send_enabled else 'Sending off: Approve saves a Gmail draft' }}"><span class="dot" style="background:{{ '#12b76a' if settings.send_enabled else '#98a2b3' }}"></span><div class="nl"><b>{{ "Sending on" if settings.send_enabled else "Sending off" }}</b>{{ "Approve sends the email" if settings.send_enabled else "Approve saves a Gmail draft" }}</div></div>
+      <button type="button" class="side-toggle" onclick="toggleSidebar()" aria-label="Collapse sidebar" data-tip="Expand sidebar (⌘\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg><span class="nl">Collapse</span><kbd class="nl">⌘\</kbd></button>
+    </div>
+  </aside>
+  <div class="content">
+    <header class="topbar">
+      <div class="titles"><h1>{{ titles[view][0] }}</h1><div class="sub">{{ titles[view][1] }}</div></div>
+      <button type="button" class="chatbtn" onclick="openChat()" title="Paste a job description someone shared in Google Chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 8v6M9 11h6"/></svg>Add from chat</button>
+      <button type="button" class="kopen" onclick="openPal()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Find a job, recruiter or phone<kbd>⌘K</kbd></button>
+      <span class="live" id="live" hidden><span class="dot"></span><span></span></span>
+      <form method="post" action="/process" onsubmit="this.querySelector('button').textContent='Checking…'"><button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Check Gmail</button></form>
+    </header>
+<main class="{{ 'wide' if view in ('submissions', 'sent', 'review', 'chat', 'vendors') }}">
+  {# Date filter: one per page. Works with the chips and the search; the script near "Date filter" does the hiding. #}
+  {% macro datefilter() %}<span class="dfilter">
+    <select id="dsel" aria-label="Show jobs from" title="Show only jobs from these days" onchange="setDate(this.value)">
+      <option value="all">Any date</option><option value="today">Today</option><option value="yesterday">Yesterday</option>
+      <option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Pick dates…</option>
+    </select>
+    <span id="drange" hidden><input type="date" id="dfrom" aria-label="From" onchange="setDate('custom')"> to <input type="date" id="dto" aria-label="To" onchange="setDate('custom')"></span>
+    <span id="dnone" class="muted" hidden>Nothing from these days. <a href="#" onclick="setDate('all'); return false">Show every date</a></span>
+  </span>{% endmacro %}
+  {% if view == "vendors" %}{% include "_vendors.html" %}{% endif %}
+  {% if view in ("review", "chat") %}
+  {% if view == "chat" and people %}
+  <div class="people">
+    <a href="/?view=chat" class="person {{ 'on' if not by }}"><span class="pav all">All</span><span><b>Everyone</b><small>{{ counts.chat }} waiting</small></span></a>
+    {% for p in people %}
+    <a href="/?view=chat&by={{ p.name|urlencode }}" class="person {{ 'on' if by == p.name }} {{ 'idle' if not p.pending }}" title="{{ p.name }}: {{ p.pending }} waiting, {{ p.applied }} applied, {{ p.skipped }} not applying">
+      <span class="pav {{ 'none' if p.name == nobody }}" style="--h: {{ p.name|hue }}">{{ "?" if p.name == nobody else ((p.name.split()|map("first")|join)[:2])|upper }}</span>
+      <span><b>{{ p.name }}</b><small>{{ p.pending }} waiting{{ " · " ~ p.applied ~ " applied" if p.applied }}</small></span>
+    </a>{% endfor %}
+  </div>
+  {% if by %}
+  <form method="post" action="/people/rename" class="rename">
+    <input type="hidden" name="old" value="{{ by }}">
+    {% if by == nobody %}Give all of these jobs a sender:{% else %}Same person under two names? Rename <b>{{ by }}</b> to{% endif %}
+    <input name="new" list="sharers" required placeholder="{{ 'Name' if by == nobody else 'e.g. Ravi Kumar' }}">
+    <button class="small-btn">{{ "Save" if by == nobody else "Rename / merge" }}</button>
+    <span class="muted">{% if by != nobody %}Picking a name that's already in the list merges the two.{% endif %}</span>
+  </form>
+  {% endif %}
+  {% endif %}
+  {% set ranked = pending|sort(attribute="coverage_sort", reverse=true) %}
+  {% if pending %}
+  <div class="filters">
+    <button type="button" class="fchip on" data-f="all">All {{ pending|length }}</button>
+    <button type="button" class="fchip" data-f="unread">Unread {{ pending|rejectattr("read_at")|list|length }}</button>
+    <button type="button" class="fchip" data-f="strong">90%+ {{ ranked|selectattr("coverage_sort", "ge", 90)|list|length }}</button>
+    <button type="button" class="fchip" data-f="tailor">Needs tailoring {{ ranked|selectattr("missing")|list|length }}</button>
+    {{ datefilter() }}
+    <span class="spacer"></span>
+    <label class="selall"><input type="checkbox" id="selall" onchange="selectAll(this.checked)"> Select all</label>
+    <label class="dfilter">Sort <select id="ssel" title="The order of the jobs below" onchange="setSort(this.value)">
+      <option value="match">Best match</option><option value="newest">Newest first</option>
+    </select></label>
+  </div>
+  {% endif %}
+
+  <div class="jobs">
+  {% for item in ranked if not only or item.message_id in only %}
+  {% set job = item.job %}
+  {% set co = job.recruiter_company or job.recruiter_name or "?" %}
+  {% set pct = item.coverage or 0 %}
+  {% set tone = "t-none" if not item.tech_stack else ("t-good" if pct >= 90 else ("t-ok" if pct >= 60 else "t-low")) %}
+  <article class="jc {{ tone }} {{ 'unread' if not item.read_at }}" id="job-{{ item.message_id }}" data-id="{{ item.message_id }}" data-pct="{{ item.coverage_sort }}" data-ts="{{ item.received|epoch_ms(item.updated) }}"
+           data-strong="{{ 1 if item.coverage_sort >= 90 and item.reply_to else 0 }}" data-tailor="{{ 1 if item.missing else 0 }}"{% if item.linkedin %} data-linkedin="1"{% endif %}
+           data-title="{{ job.job_title or item.subject }}">
+    <div class="jc-head" onclick="if (!event.target.closest('button, input, a, label')) toggleJob(this.parentNode)">
+      <label class="jc-check" title="Select"><input type="checkbox" class="sel" onchange="updateBulk()"></label>
+      <div class="jc-match">{% if item.tech_stack %}<b>{{ pct }}%</b><i style="--w: {{ pct }}%"></i><span>match</span>{% else %}<b class="na">—</b><span>no skills found</span>{% endif %}</div>
+      <div class="jc-av" style="--h: {{ co|hue }}">{{ ((co.split()|map("first")|join)[:2])|upper }}</div>
+      <div class="jc-title">
+        <b>{{ job.job_title or item.subject }}</b>
+        <span>{% if item.source == "chat" %}<em class="from {{ 'none' if not item.shared_by }}" style="--h: {{ (item.shared_by or '')|hue }}">{{ "From " ~ item.shared_by if item.shared_by else "Sender not set" }}</em>{% elif item.linkedin %}<em class="src linkedin" title="This came from a LinkedIn message, not a regular job email">LinkedIn message</em>{% else %}<em class="src email">Email</em>{% endif %}{{ job.recruiter_company or "Company not given" }}{{ " · for " ~ job.end_client if job.end_client }}<i class="when"></i></span>
+        <span class="jc-to {{ 'none' if not item.reply_to }}" title="{{ ('Your reply goes to ' ~ (job.recruiter_name ~ ' ' if job.recruiter_name else '') ~ '<' ~ item.reply_to ~ '>') if item.reply_to else 'Type the address in the To field' }}">{% if item.reply_to %}To <b>{{ job.recruiter_name or item.reply_to.split("@")[0] }}</b> · <i>{{ item.reply_to }}</i>{% else %}No email address to send to yet{% endif %}</span>
+      </div>
+      <div class="jc-cell {{ 'unset' if not job.location }}" data-show="location" {% if not job.location %}onclick="event.stopPropagation(); editDetail(this, 'location')" title="Click to add the location"{% endif %}>{{ job.location or "+ Add location" }}{% if job.work_mode and job.work_mode|lower not in (job.location or "")|lower %}<small>{{ job.work_mode }}</small>{% endif %}</div>
+      <div class="jc-cell {{ 'unset' if not job.pay_rate }}" data-show="pay_rate" {% if not job.pay_rate %}onclick="event.stopPropagation(); editDetail(this, 'pay_rate')" title="Click to add the rate"{% endif %}>{{ job.pay_rate or "+ Add rate" }}{% if job.duration %}<small>{{ job.duration }}</small>{% endif %}</div>
+      <div class="jc-resume">
+        <span class="rname"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>{{ item.resume.name if item.resume else "No resume" }}</span>
+        {% if item.missing %}<span class="miss">Missing {{ item.missing|join(", ") }}</span>{% elif item.tech_stack %}<span class="ok">Covers every skill</span>{% endif %}
+        {% if item.tailor_prompt %}<button type="button" class="ai" onclick="copyPrompt('{{ item.message_id }}', this)" onpointerenter="loadPrompt('{{ item.message_id }}')" title="Copies a prompt for Claude that tailors your resume to this job. Paste it into Claude, then save the new version in your resumes folder."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>Tailor with AI</button>{% endif %}
+      </div>
+      <div class="jc-act">
+        <button type="button" class="icon readbtn" title="{{ 'Mark as read' if not item.read_at else 'Mark as unread' }}" onclick="toggleRead(this.closest('.jc'))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
+        <button type="button" class="icon" title="Not applying" onclick="skipJob(this.closest('.jc'))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <button type="button" class="primary" onclick="applyMany([this.closest('.jc')])" ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>{{ "Reply…" if item.linkedin else ("Apply" if settings.send_enabled else "Draft") }}</button>
+        <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+      </div>
+    </div>
+
+    <div class="jc-body fit">
+      <form method="post" action="/item/{{ item.message_id }}/approve" id="approve-{{ item.message_id }}" class="jc-reply">
+        {% if item.linkedin %}
+        <div class="li-note" role="note">
+          <b>This is a LinkedIn message, not a regular job email</b>
+          <p>{{ job.recruiter_name or "The recruiter" }} wrote to you on LinkedIn, so they may expect the answer there. Choose how to reply:</p>
+          <div class="li-btns">
+            <a class="btn primary" href="{{ item.linkedin }}" target="_blank" rel="noopener" onclick="replyOnLinkedIn(this)" title="Copies your reply and opens the conversation, so you can paste it">Copy reply and open LinkedIn ↗</a>
+            <button type="button" onclick="emailInstead(this.closest('.jc'))">{{ "Send by email instead" if settings.send_enabled else "Draft an email instead" }}</button>
+            <button type="button" class="li-done" onclick="repliedOnLinkedIn(this.closest('.jc'), this)" title="Moves this job to Sent. Nothing is emailed.">I replied on LinkedIn</button>
+          </div>
+          <small>LinkedIn replies don't include your resume, so attach it there yourself.</small>
+        </div>
+        {% endif %}
+        <div class="jc-label">Your reply</div>
+        <div class="fields">
+          <span class="label">To</span><span>
+            <input type="text" name="to" value="{{ item.reply_to }}" list="to-{{ item.message_id }}" placeholder="Type the email address to apply to" oninput="showTo(this)">
+            {% set found = item.original.emails_found or [] %}
+            <datalist id="to-{{ item.message_id }}">{% for a in found %}<option value="{{ a }}">{% endfor %}</datalist>
+            {% if item.source == "chat" and not item.reply_to %}<span class="note flag">No email address in this job description. Type the one to apply to.</span>
+            {% elif found|length > 1 %}<span class="others">Also in the description: {% for a in found if a != item.reply_to %}<a href="#" onclick="event.preventDefault(); this.closest('form').to.value = this.textContent">{{ a }}</a>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+          </span>
+          <span class="label">Subject</span><input type="text" name="subject" value="{{ item.reply_subject }}">
+          <span class="label">Template</span>
+          <span class="row" style="margin:0">
+            <select id="t-{{ item.message_id }}" onchange="useTemplate('{{ item.message_id }}', this)">
+              {% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if t.id == item.template_id }}>{{ t.name }}</option>{% endfor %}
+              {% if not item.template_id %}<option value="" selected>(as written)</option>{% endif %}
+            </select><span class="muted" id="ts-{{ item.message_id }}"></span>
+          </span>
+        </div>
+        <textarea name="body" id="b-{{ item.message_id }}">{{ item.reply_body }}</textarea>
+        {% if job.forwarded %}<div class="note flag">This email was forwarded. Check that the To address is the recruiter.</div>{% endif %}
+      </form>
+      <div class="jc-side">
+        {# One slim panel: resume, skills, job details. Anything you only need now and then sits behind a click. #}
+        {% set top = item.resume_scores[0] if item.resume_scores else none %}
+        <section class="sp">
+          <div class="sp-h"><b>Resume</b>
+            {# the same numbers as the picker, which cuts them off on a small screen #}
+            {% for r in item.resume_scores if item.resume and item.resume.id == r.id %}<span class="muted">fit {{ r.fit|round|int }} · {{ r.coverage }}% of skills{{ " · best match" if r.best }}</span>{% endfor %}
+            {% if top and item.resume and item.resume.id != top.id %}<span class="warn" title="{{ top.name }} fits this job better">Best fit is {{ top.name }}</span>{% endif %}
+          </div>
+          <form method="post" action="/item/{{ item.message_id }}/resume-choice" class="sp-pick">
+            <select name="resume_id" aria-label="Resume to attach" onchange="this.form.submit()">
+              {% for r in item.resume_scores %}<option value="{{ r.id }}" {{ 'selected' if item.resume and item.resume.id == r.id }}>{{ r.name }} · fit {{ r.fit|round|int }} · {{ r.coverage }}% of skills{{ " · best match" if r.best }}{{ " · not a full resume" if not r.usable }}</option>{% endfor %}
+              {% if not item.resume %}<option value="" selected>(file not found, pick one)</option>{% endif %}
+            </select>
+            {% if item.resume %}<a class="resume-link btn" data-id="{{ item.resume.id }}" data-name="{{ item.resume.name }}">View</a>{% endif %}
+          </form>
+          <div class="why-line">
+          {% if top and item.tech_stack %}
+          <details class="why">
+            <summary>{{ "Why this resume" if item.resume and item.resume.id == top.id else "Why " ~ top.name ~ " fits better" }}</summary>
+            <p>Fit {{ top.fit|round|int }}/100: {{ top.why|join("; ") }}.</p>
+            {% if top.runner_up %}<p class="muted">Runner-up: {{ top.runner_up.name }}, fit {{ top.runner_up.fit|round|int }}{% if top.runner_up.gap < 1 %} (nearly the same, either works){% endif %}.</p>{% endif %}
+            {% if item.missing %}<p class="flag">This resume doesn't mention {{ item.missing|join(", ") }}. Copy the prompt into Claude to tailor it, then save the new version in your resumes folder.</p>{% endif %}
+          </details>
+          {% endif %}
+          {% if item.tailor_prompt %}
+          <button type="button" class="ai" title="Copy the resume prompt for Claude, paste it into Claude to tailor your resume, then save the new version in your resumes folder" onclick="copyPrompt('{{ item.message_id }}', this)" onpointerenter="loadPrompt('{{ item.message_id }}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>Copy resume prompt</button>
+          {% endif %}
+          </div>
+        </section>
+        {# Skills as one row of chips: missing (red) first, then the ones you have, nice-to-have, and soft skills last.
+           skillChips() in the script below draws the same row after you add or remove a skill; keep the two in step. #}
+        {% set sk = namespace(miss=[], have=[], nice=[], soft=[]) %}
+        {% for cat, names in (item.tech_stack or {}).items() %}{% for n in names %}
+          {% if n in item.missing %}{% set sk.miss = sk.miss + [(n, "miss", cat ~ " · not in your resume", cat)] %}
+          {% elif cat == "Soft skills" %}{% set sk.soft = sk.soft + [(n, "soft", cat ~ " · doesn't change the match", cat)] %}
+          {% elif cat == "Nice to have" %}{% set sk.nice = sk.nice + [(n, "nice", cat, cat)] %}
+          {% else %}{% set sk.have = sk.have + [(n, "", cat, cat)] %}{% endif %}
+        {% endfor %}{% endfor %}
+        {% set chips = sk.miss + sk.have + sk.nice + sk.soft %}
+        {% set keep = chips|length if chips|length <= 14 else [12, sk.miss|length]|max %}
+        <section class="sp">
+          <div class="sp-h"><b>Skills</b>
+            <span class="sk-count">{% if sk.miss %}<em title="Red = not in your resume">{{ sk.miss|length }} missing</em> · {% endif %}{% if chips %}{{ sk.have|length + sk.nice|length }} matched{% endif %}</span>
+            {% if chips %}<button type="button" class="sp-link" aria-pressed="false" title="Group the skills by type: Backend, Cloud, Database…" onclick="groupSkills(this)">By type</button>{% endif %}
+            <button type="button" class="sp-link addb" aria-expanded="false" onclick="toggleAddSkill(this)">+ Add</button>
+          </div>
+          <form class="add-skill" hidden onsubmit="event.preventDefault(); changeSkills('{{ item.message_id }}', this.elements.add.value, '', this)"
+                onkeydown="if (event.key === 'Escape') { event.stopPropagation(); toggleAddSkill(this.parentNode.querySelector('.addb')); }">
+            <input name="add" aria-label="Add a skill this job asks for" placeholder="Add a skill, e.g. Terraform" autocomplete="off">
+            <button class="small-btn">Add</button>
+          </form>
+          <div class="skills-list techs">
+            {% for n, kind, tip, cat in chips %}<span class="tech {{ kind }}{{ ' xtra' if loop.index0 >= keep }}" title="{{ tip }}" data-cat="{{ cat }}">{{ n }}<button type="button" title="Remove {{ n }}" aria-label="Remove {{ n }}" onclick="changeSkills('{{ item.message_id }}', '', this.parentNode.firstChild.nodeValue, this)">×</button></span>{% else %}<span class="muted">No skills found. Add the ones this job asks for.</span>{% endfor %}
+            {% if chips|length > keep %}<button type="button" class="sk-more" data-n="{{ chips|length - keep }}" onclick="toggleSkills(this)">+{{ chips|length - keep }} more</button>{% endif %}
+          </div>
+        </section>
+        {% if item.source == "chat" %}
+        <section class="sp sp-row">
+          <b>Shared by</b>
+          <input class="sharedby" value="{{ item.shared_by or '' }}" list="sharers" aria-label="Shared with you by" placeholder="Who sent this in chat?"
+                 onchange="setSharer('{{ item.message_id }}', this)">
+        </section>
+        {% endif %}
+        {% set fields = [("job_title", "Role", "e.g. Senior Java Developer"),
+                         ("location", "Location", "e.g. Dallas, TX"), ("work_mode", "Work mode", "Remote, Hybrid or Onsite"),
+                         ("pay_rate", "Rate", "e.g. $65/hr C2C"), ("duration", "Duration", "e.g. 12 months"),
+                         ("employment_type", "Type", "C2C, W2, Full-time…"), ("visa_requirements", "Visa", "e.g. GC, USC, H1B"), ("experience", "Experience", "e.g. 10+ years"),
+                         ("end_client", "Client", "e.g. Capital One"), ("recruiter_name", "Recruiter", "Name"),
+                         ("recruiter_company", "Company", "Recruiter's company"), ("recruiter_phone", "Phone", "Recruiter's phone")] %}
+        <details class="jdetails sp">
+          <summary><b>Job details</b> <span class="muted nblank"></span><span class="jd-chev">Show</span></summary>
+          <form class="details-form" onsubmit="saveDetails(event, '{{ item.message_id }}')">
+            {% for key, label, ph in fields %}
+            <label class="{{ 'blank' if not job[key] }}" data-k="{{ key }}"><span>{{ label }}</span><input name="{{ key }}" value="{{ job[key] or '' }}" placeholder="{{ ph }}"></label>
+            {% endfor %}
+            <div class="dbtns"><button class="small-btn primary" disabled>Save details</button>
+              <button type="button" class="small-btn ghost" onclick="closeDetails(this.closest('.jc'), true)">Cancel</button>
+              {% if item.gmail_link %}<a class="orig" href="{{ item.gmail_link }}" target="_blank">Open original email ↗</a>{% endif %}</div>
+          </form>
+        </details>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+  </div>
+  <div class="empty" id="empty" {{ 'hidden' if pending }}>
+    <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
+    <b>You're all caught up</b>
+    {% if view == "chat" %}When someone shares a job in Google Chat, send it here with <b style="display:inline">Add from chat</b>.{% else %}Click <b style="display:inline">Check Gmail</b> to pull in new recruiter emails.{% endif %}
+  </div>
+
+  <div class="bulk" id="bulk">
+    <span><b id="nsel">0</b> selected</span>
+    <button type="button" onclick="selectAll(false)">Clear</button>
+    <button type="button" onclick="markRead(selectedCards(), true)">Mark read</button>
+    <button type="button" onclick="markRead(selectedCards(), false)">Mark unread</button>
+    <button type="button" onclick="skipMany(selectedCards())">Not applying</button>
+    <button type="button" class="primary" onclick="applyMany(selectedCards())">{{ "Apply" if settings.send_enabled else "Draft" }} to selected</button>
+  </div>
+
+  {% if errors and view == "review" %}
+  <h3 style="margin-top:28px">Emails that couldn't be read</h3>
+  <table>{% for e in errors %}<tr><td class="muted">{{ e.subject or e.message_id }}</td><td>{{ e.error }}</td></tr>{% endfor %}</table>
+  {% endif %}
+  {% endif %}
+
+  {% if view == "sent" %}
+  {% if sent %}
+  <input class="search" id="search" type="search" autofocus placeholder="Search by recruiter, phone number, email, company, client, job title, location or rate…" oninput="filterRows(this.value)">
+  <div class="filters">{{ datefilter() }}<span class="muted" id="search-count"></span></div>
+  <div class="sentlist">
+  {% for d in sent %}{% set job = d.job %}{% set is_sub = d.message_id in submitted_ids %}
+  {% set co = job.recruiter_company or job.recruiter_name or "?" %}
+  <article class="jc sent-card {{ 't-good' if is_sub else ('t-sent' if d.status == 'sent' else 't-ok') }} hit" id="sent-{{ d.message_id }}" data-ts="{{ d.updated|epoch_ms }}"
+           data-search="{{ [job.recruiter_name, job.recruiter_phone, job.recruiter_email, d.reply_to, job.recruiter_company, job.end_client, job.job_title, d.subject, job.location, job.work_mode, job.pay_rate, job.employment_type, d.resume.name if d.resume else '', d.shared_by, d.source or 'email']|select|join(' | ') }}{% for n in d.notes %} | {{ n.title }} {{ n.body }}{% endfor %}">
+    <div class="jc-head s" onclick="if (!event.target.closest('button, input, a, form')) toggleJob(this.parentNode)">
+      <div class="jc-date"><span class="localtime short" data-iso="{{ d.updated }}">{{ d.updated[:10] }}</span>
+        <span class="st {{ 'sub' if is_sub else d.status }}">{{ "Submitted" if is_sub else ("Sent" if d.status == "sent" else "Draft") }}</span></div>
+      <div class="jc-av" style="--h: {{ co|hue }}">{{ ((co.split()|map("first")|join)[:2])|upper }}</div>
+      <div class="jc-title">
+        <b>{{ job.job_title or d.subject }}</b>
+        <span><em class="src {{ d.source or 'email' }}">{{ {"chat": "Chat", "linkedin": "LinkedIn"}.get(d.source, "Email") }}</em>{{ job.recruiter_name or "—" }}{{ " · " ~ job.recruiter_company if job.recruiter_company }}{{ " · for " ~ job.end_client if job.end_client }}{{ " · shared by " ~ d.shared_by if d.shared_by }}</span>
+      </div>
+      <div class="jc-cell">{{ d.reply_to or "—" }}{% if job.recruiter_phone %}<small>{{ job.recruiter_phone }}</small>{% endif %}</div>
+      <div class="jc-cell">{{ job.location or "Location not given" }}<small>{{ job.pay_rate or "Rate not given" }}</small></div>
+      <div class="jc-resume">
+        {% if d.resume %}<a class="resume-link rname" data-id="{{ d.resume.id }}" data-name="{{ d.resume.name }}" title="Open the resume you sent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>{{ d.resume.name }}</a>{% else %}<span class="muted">No resume</span>{% endif %}
+        {% if d.gmail_link %}<a href="{{ d.gmail_link }}" target="_blank" class="muted">Open email ↗</a>{% endif %}
+      </div>
+      <div class="jc-act">
+        {% if is_sub %}
+        <form method="post" action="/item/{{ d.message_id }}/unsubmission" onsubmit="return confirm('Unmark this submission? It will be removed from the Submissions tab.')"><button>Unmark</button></form>
+        {% else %}<form method="post" action="/item/{{ d.message_id }}/submission"><button class="green">Mark as submission</button></form>{% endif %}
+        <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+      </div>
+    </div>
+    <div class="jc-body">
+      <div>
+        <div class="jc-label">Your reply{% if d.reply_subject %} · <span style="text-transform:none;letter-spacing:0">{{ d.reply_subject }}</span>{% endif %}</div>
+        <pre class="box pre">{{ d.reply_body or "—" }}</pre>
+        <div class="jc-label" style="margin-top:16px">Job description</div>
+        <pre class="box pre">{{ job.job_description or "—" }}</pre>
+      </div>
+      <div class="jc-side">
+        <div class="jc-label">Details</div>
+        <div class="box facts">
+          <div><span>Client</span>{{ job.end_client or "—" }}</div>
+          <div><span>Location</span>{{ job.location or "—" }}{% if job.work_mode and job.work_mode|lower not in (job.location or "")|lower %} · {{ job.work_mode }}{% endif %}</div>
+          <div><span>Rate / type</span>{{ job.pay_rate or "—" }}{% if job.employment_type and job.employment_type|lower not in (job.pay_rate or "")|lower %} · {{ job.employment_type }}{% endif %}</div>
+          <div><span>Duration</span>{{ job.duration or "—" }}</div>
+          <div><span>Visa</span>{{ job.visa_requirements or "—" }}</div>
+          <div><span>Experience</span>{{ job.experience or "—" }}</div>
+          <div><span>Email</span>{{ job.recruiter_email or d.reply_to or "—" }}</div>
+        </div>
+        {% if d.tech_stack %}<div class="jc-label">Skills</div>
+        <div class="box">{% for cat, names in d.tech_stack.items() %}<div class="techcat">{{ cat }}</div><div class="techs">{% for n in names %}<span class="tech">{{ n }}</span>{% endfor %}</div>{% endfor %}</div>{% endif %}
+        <div class="jc-label">Notes <a href="/?view=notes&job={{ d.message_id }}" style="text-transform:none;letter-spacing:0;font-weight:500;margin-left:6px">+ Add a note</a></div>
+        <div class="box">
+          {% for n in d.notes %}<div class="snote"><b>{{ n.title }}</b> <span class="muted localtime short" data-iso="{{ n.updated }}">{{ n.updated[:10] }}</span><pre>{{ n.body }}</pre></div>
+          {% else %}<span class="muted">No notes yet. Add one after a call, so it's here next time they ring.</span>{% endfor %}
+        </div>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><b>No replies yet</b>Apply to a job on the From email or From chat page and it shows up here.</div>
+  {% endif %}
+  {% endif %}
+
+  {% if view == "submissions" %}
+  <p class="muted">Edit any cell, then click Save on that row. <a href="/export.xlsx" download="applications.xlsx">Download everything as Excel</a> (Applications and Submissions sheets).</p>
+  {% if submissions %}
+  {% set sub_w = {"sno": 64, "date": 112, "dl_shared": 136, "recruiter": 170, "job_id_location": 200, "client": 160, "vendor_company": 170, "vendor_name": 170, "email": 230, "phone": 140} %}
+  <input class="search" id="search" type="search" autofocus placeholder="Search by recruiter, phone number, email, vendor, client or job…" oninput="filterRows(this.value); subSelCount()">
+  <div class="subs-bar">
+    <button type="button" class="primary" id="copy-xl" onclick="copySubs()" title="Copies the rows you see (or the ticked rows) with a header row, in this column order. Paste into Excel or Google Sheets."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy for Excel</span></button>
+    {{ datefilter() }}
+    <a class="muted" id="sel-clear" href="#" hidden onclick="subSelectAll(false); return false">Clear selection</a>
+    <details class="colmenu" id="colmenu">
+      <summary class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18"/></svg> Columns</summary>
+      <div class="pop">
+        <p class="muted">Tick to show. Drag ⠿ to reorder (or drag a column header). Drag a header's right edge to resize.</p>
+        <ul id="col-list"></ul>
+        <form class="col-add" onsubmit="addSubColumn(this.name.value); return false">
+          <input name="name" placeholder="New column name, e.g. Rate" maxlength="60" required>
+          <button class="primary">Add column</button>
+        </form>
+        <a href="#" class="muted" onclick="resetSubLayout(); return false">Reset to the default columns</a>
+      </div>
+    </details>
+    <span class="muted" id="search-count"></span>
+  </div>
+  <datalist id="dl-states">{% for v, label in dl_choices %}<option value="{{ v }}">{{ label }}</option>{% endfor %}</datalist>
+  <div class="subs-wrap">
+  <table class="subs" id="subs">
+    <thead><tr>
+      <th class="sel"><input type="checkbox" id="sel-all" title="Select all rows shown" onchange="subSelectAll(this.checked)"></th>
+      {% for c in sub_layout %}<th data-col="{{ c.key }}" draggable="true" style="width: {{ c.width or sub_w.get(c.key, 170) }}px"{{ " hidden" if c.hidden }}><span class="lbl">{{ c.label }}</span><span class="rz" title="Drag to resize, double-click to reset"></span></th>{% endfor %}
+      <th class="act"></th>
+    </tr></thead>
+    <tbody>
+    {% for r in submissions %}{% set f = "s-" ~ loop.index %}{% set rn = loop.index %}
+    <tr class="hit" data-ts="{{ r.date|epoch_ms(r.created) }}">
+      <td class="sel"><input type="checkbox" class="rowsel" onchange="subSelCount()"><form id="{{ f }}" method="post" action="/submission/{{ r.message_id }}"></form></td>
+      {% for c in sub_layout %}<td data-col="{{ c.key }}"{{ " hidden" if c.hidden }}{{ ' class="n"'|safe if c.key == "sno" }}>
+        {%- if c.key == "sno" %}{{ rn }}
+        {%- elif c.key == "dl_shared" %}<input form="{{ f }}" name="dl_shared" list="dl-states" value="{{ r.dl_shared or '' }}" placeholder="Type a state" class="dl" title="{{ r.dl_shared or "Which state's driver's license you shared: pick No, or type a state like TX or Texas" }}">
+        {%- else %}<input form="{{ f }}" name="{{ c.key }}" value="{{ r[c.key] or '' }}" title="{{ r[c.key] or '' }}">{% endif -%}
+      </td>{% endfor %}
+      <td class="act">
+        <button form="{{ f }}" class="primary">Save</button>
+        <form method="post" action="/submission/{{ r.message_id }}/remove" style="display:inline" onsubmit="return confirm('Remove this submission? The job stays on the Sent tab.')"><button>Remove</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <script id="sub-layout" type="application/json">{{ {"columns": sub_layout, "widths": sub_w}|tojson }}</script>
+  {% else %}
+  <p>No submissions yet. On the Sent tab, click "Mark as submission" next to a job.</p>
+  {% endif %}
+  {% endif %}
+
+  {% if view == "notes" %}
+  {% set cur = notes|selectattr("id", "equalto", note_id)|first if note_id else none %}
+  <div class="notes">
+    <aside class="nlist">
+      <div class="nbar">
+        <input class="nsearch" id="search" type="search" placeholder="Search notes" oninput="filterRows(this.value)">
+        <a class="nnew" href="/?view=notes&note=new" title="New note">+ New</a>
+      </div>
+      <p class="muted" id="search-count" style="margin:0 10px"></p>
+      {% for n in notes %}
+      <a class="nitem hit {{ 'on' if cur and cur.id == n.id }}" href="/?view=notes&note={{ n.id }}" data-search="{{ n.title }} | {{ n.body }} | {{ job_names.get(n.message_id, '') }}">
+        <span class="nt" {% if cur and cur.id == n.id %}id="list-title"{% endif %}>{{ n.title }}</span>
+        <span class="nm"><span class="localtime short" data-iso="{{ n.updated }}">{{ n.updated[:10] }}</span>{% if n.message_id %} · {{ job_names.get(n.message_id, "job")[:34] }}{% endif %}</span>
+        <span class="ns">{{ n.body[:80] }}</span>
+      </a>
+      {% else %}
+      <p class="muted" style="padding:10px">No notes yet.</p>
+      {% endfor %}
+    </aside>
+    <section class="neditor">
+      {% if cur or note_id == "new" or not notes or note_job %}
+      <form id="note-form" method="post" action="{{ '/notes/' ~ cur.id if cur else '/notes/add' }}">
+        <input class="ntitle" name="title" placeholder="Title" value="{{ cur.title if cur else '' }}" autofocus>
+        <div class="nmeta">
+          <select name="message_id" title="Link this note to a job you replied to">
+            <option value="">Not linked to a job</option>
+            {% for mid, label in job_names.items() %}<option value="{{ mid }}" {{ 'selected' if (cur and mid == cur.message_id) or (not cur and mid == note_job) }}>{{ label }}</option>{% endfor %}
+          </select>
+          <span class="nstatus" id="note-status">{% if cur %}Saved <span class="localtime" data-iso="{{ cur.updated }}"></span>{% else %}New note{% endif %}</span>
+          <button class="primary small-btn" id="note-save">Save</button>
+          {% if cur %}<button class="small-btn" form="note-delete">Delete</button>{% endif %}
+        </div>
+        <textarea class="nbody" name="body" placeholder="Paste a call transcript, or write anything you want to remember…">{{ cur.body if cur else '' }}</textarea>
+      </form>
+      {% if cur %}<form id="note-delete" method="post" action="/notes/{{ cur.id }}/delete" onsubmit="return confirm('Delete this note?')"></form>{% endif %}
+      {% else %}
+      <p class="muted" style="padding:24px">Pick a note on the left, or click <b>+ New</b>.</p>
+      {% endif %}
+    </section>
+  </div>
+  {% endif %}
+
+{% if view == "resumes" %}{% include "web_resumes.html" %}{% endif %}
+{% if view == "settings" %}{% include "web_settings.html" %}{% endif %}
+  {% if view == "templates" %}
+  <div class="card">
+    <form method="post" action="/templates/default" class="row">
+      <label class="small">New job emails use</label>
+      <select name="template_id" class="jump" onchange="this.form.submit()">
+        {% for t in templates %}<option value="{{ t.id }}" {{ 'selected' if t.id == default_template }}>{{ t.name }}</option>{% endfor %}
+        <option value="rotate" {{ 'selected' if default_template == 'rotate' }}>Rotate through all templates (each new email gets the next one)</option>
+      </select>
+    </form>
+    <p class="muted">You can also switch the template on any job card before you send. Placeholders you can use:
+      {% for k, v in placeholders.items() %}<code>{{ "{" ~ k ~ "}" }}</code> {{ v }}{{ "; " if not loop.last }}{% endfor %}</p>
+  </div>
+
+  <div class="card tpl">
+    <h4>Add your own template</h4>
+    <form method="post" action="/templates/add">
+      <div class="row"><input type="text" name="name" placeholder="Template name, e.g. Short with rate" required></div>
+      <div class="row"><textarea name="body" required>Hi {recruiter_first_name},
+
+I'm interested in the {role_line} role. My resume is attached.
+
+Thanks,
+{candidate_name}
+{candidate_phone}
+{candidate_email}</textarea></div>
+      <div class="row"><button class="primary">Add template</button></div>
+    </form>
+  </div>
+
+  {% for t in templates %}
+  <div class="card tpl" id="tpl-{{ t.id }}">
+    {% if t.builtin %}
+    <h4>{{ t.name }} <span class="pill good">built-in</span>{% if t.id == default_template %}<span class="pill good">default</span>{% endif %}</h4>
+    <div class="row"><textarea readonly>{{ t.body }}</textarea></div>
+    <div class="row"><form method="post" action="/templates/{{ t.id }}/duplicate"><button>Duplicate to edit</button></form></div>
+    {% else %}
+    <h4>{{ t.name }} <span class="pill warn">yours</span>{% if t.id == default_template %}<span class="pill good">default</span>{% endif %}</h4>
+    <form method="post" action="/templates/{{ t.id }}">
+      <div class="row"><input type="text" name="name" value="{{ t.name }}" required></div>
+      <div class="row"><textarea name="body" required>{{ t.body }}</textarea></div>
+      <div class="row"><button class="primary">Save</button></div>
+    </form>
+    <div class="row">
+      <form method="post" action="/templates/{{ t.id }}/duplicate"><button>Duplicate</button></form>
+      <form method="post" action="/templates/{{ t.id }}/delete" onsubmit="return confirm('Delete this template?')"><button>Delete</button></form>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if view == "skipped" %}
+  <table id="skiptab">
+    <tr><th style="width:34px"><input type="checkbox" id="skipall" title="Select all" onchange="document.querySelectorAll('.skipsel').forEach(b => b.checked = this.checked); skipSel()"></th><th>Job</th><th>Client</th><th>Recruiter</th><th style="width:90px"></th></tr>
+    {% for d in not_applying %}
+    <tr data-id="{{ d.message_id }}" data-title="{{ d.job.job_title or d.subject }}"><td><input type="checkbox" class="skipsel" onchange="skipSel()"></td><td>{{ d.job.job_title or d.subject }}</td><td>{{ d.job.end_client or "—" }}</td><td>{{ d.job.recruiter_name }} {% if d.job.recruiter_company %}({{ d.job.recruiter_company }}){% endif %}</td>
+      <td><button type="button" class="del" title="Delete it from the app. A deleted email won't be imported again; a deleted chat job can be pasted again." onclick="delJobs([this.closest('tr')])">Delete</button></td></tr>
+    {% endfor %}
+    <tr id="skipnone" {{ 'hidden' if not_applying }}><td colspan="5">None yet.</td></tr>
+  </table>
+  <div class="bulk" id="skipbulk">
+    <span><b id="nskip">0</b> selected</span>
+    <button type="button" onclick="document.querySelectorAll('.skipsel, #skipall').forEach(b => b.checked = false); skipSel()">Clear</button>
+    <button type="button" class="danger" onclick="delJobs([...document.querySelectorAll('.skipsel:checked')].map(b => b.closest('tr')))">Delete selected</button>
+  </div>
+  <script>
+  // Delete from Not applying: gone at once, with an Undo in the toast that puts them back.
+  function skipSel() {
+    const n = document.querySelectorAll(".skipsel:checked").length;
+    document.getElementById("nskip").textContent = n; document.getElementById("skipbulk").classList.toggle("on", n > 0);
+  }
+  function skipCount() {
+    const left = document.querySelectorAll("#skiptab tr[data-id]:not([hidden])").length;
+    document.getElementById("skipnone").hidden = left > 0;
+    const n = document.querySelector('.nav a[href="/?view=skipped"] .count'); if (n) n.textContent = left;
+  }
+  async function postDelete(ids, undo) {
+    const r = await fetch("/jobs/delete", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ids, undo})});
+    if (!r.ok) throw new Error("the server said " + r.status);
+    return (await r.json()).done;
+  }
+  async function delJobs(rows) {
+    rows = rows.filter(Boolean); if (!rows.length) return;
+    let done;
+    try { done = await postDelete(rows.map(r => r.dataset.id), false); } catch (e) { return toast("Couldn't delete: " + e.message, true); }
+    const gone = rows.filter(r => done.includes(r.dataset.id));
+    gone.forEach(r => { r.hidden = true; r.querySelector(".skipsel").checked = false; });
+    document.getElementById("skipall").checked = false; skipSel(); skipCount();
+    const t = document.createElement("div"); t.className = "toast";
+    t.innerHTML = "<span></span> <a href='#'>Undo</a> <button aria-label='Close'>✕</button>";
+    t.firstChild.textContent = "Deleted " + (gone.length === 1 ? gone[0].dataset.title : gone.length + " jobs") + ".";
+    t.querySelector("a").onclick = async ev => {
+      ev.preventDefault(); t.remove();
+      try { await postDelete(gone.map(r => r.dataset.id), true); gone.forEach(r => r.hidden = false); skipCount(); toast("Undone. Back in Not applying."); }
+      catch (e) { toast("Couldn't undo: " + e.message, true); }
+    };
+    t.lastChild.onclick = () => t.remove(); document.getElementById("toasts").appendChild(t);
+    setTimeout(() => t.remove(), 10000);
+  }
+  </script>
+  {% endif %}
+</main>
+  </div>
+</div>
+<div id="toasts"></div>
+<div class="pal-bg" id="palBg" hidden onclick="if (event.target === this) closePal()">
+  <div class="pal">
+    <input id="palIn" placeholder="Type a company, recruiter, phone number or a command…" autocomplete="off">
+    <div class="pal-list" id="palList">
+      <div class="pal-grp">Actions</div>
+      <a class="pal-it" data-t="add chat google paste job description jd new" data-run="chat">Add a job from chat (paste the description)</a>
+      <a class="pal-it" data-t="check gmail refresh new" data-run="gmail">Check Gmail for new jobs</a>
+      {% if view in ("review", "chat") %}<a class="pal-it" data-t="apply send all 90 strong bulk" data-run="strong">{{ "Apply" if settings.send_enabled else "Draft" }} to every job with 90%+ match</a>{% endif %}
+      <a class="pal-it" data-t="note call transcript write" href="/?view=notes&note=new">Write a new note</a>
+      <a class="pal-it" data-t="upload resume" href="/?view=resumes">See your resumes</a>
+      <div class="pal-grp">Go to</div>
+      {% for v, label in [("", "From email"), ("chat", "From chat"), ("sent", "Sent"), ("submissions", "Submissions"), ("notes", "Notes"), ("resumes", "Resumes"), ("templates", "Reply templates"), ("skipped", "Not applying"), ("settings", "Settings")] %}
+      <a class="pal-it" data-t="go {{ label|lower }}" href="/{{ '?view=' ~ v if v }}">{{ label }}</a>{% endfor %}
+      {% if all_pending %}<div class="pal-grp">Waiting for you</div>{% endif %}
+      {% for item in all_pending %}{% set j = item.job %}
+      <a class="pal-it" data-t="{{ [j.job_title, j.recruiter_company, j.recruiter_name, j.recruiter_phone, item.reply_to, j.end_client, j.location, item.shared_by]|select|join(' | ')|lower }}" data-job="job-{{ item.message_id }}" href="/{{ '?view=chat' if item.source == 'chat' }}#job-{{ item.message_id }}">{{ j.job_title or item.subject }}<span>{{ "from " ~ item.shared_by ~ " · " if item.shared_by }}{{ j.recruiter_company or j.recruiter_name }}</span></a>{% endfor %}
+      {% if sent %}<div class="pal-grp">Sent</div>{% endif %}
+      {% for d in sent %}{% set j = d.job %}
+      <a class="pal-it" data-t="{{ [j.job_title, j.recruiter_company, j.recruiter_name, j.recruiter_phone, d.reply_to, j.end_client, j.location]|select|join(' | ')|lower }}" href="/?view=sent#q={{ (j.recruiter_name or j.recruiter_company or j.job_title or '')|urlencode }}">{{ j.job_title or d.subject }}<span>{{ j.recruiter_name or j.recruiter_company }}{{ " · " ~ j.recruiter_phone if j.recruiter_phone }}</span></a>{% endfor %}
+      <div class="pal-none" id="palNone" hidden>Nothing matches.</div>
+    </div>
+    <div class="pal-ft"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
+  </div>
+</div>
+<div class="pal-bg" id="chatBg" hidden onclick="if (event.target === this) closeChat()">
+  <form class="chatbox" method="post" action="/chat/add" onsubmit="this.querySelector('button.primary').textContent = 'Adding…'">
+    <div class="chat-h"><b>Add a job from chat</b><span class="muted">Paste the whole job description. The app finds the details and the email address to apply to, picks your best resume and writes the email.</span></div>
+    <textarea name="text" id="chatText" required placeholder="Paste the job description here…"></textarea>
+    <div class="row" style="margin-top:10px">
+      <input type="text" name="shared_by" id="chatBy" list="sharers" placeholder="Who shared it? (optional, e.g. Ravi)" style="max-width:300px">
+      <datalist id="sharers">{% for n in sharers %}<option value="{{ n }}">{% endfor %}</datalist>
+      <span class="spacer"></span>
+      <button type="button" class="ghost" onclick="closeChat()">Cancel</button>
+      <button class="primary">Add to review</button>
+    </div>
+    <div class="chat-tip">
+      <b>Faster:</b> drag this button to your bookmarks bar
+      <a class="bm" href="javascript:(()=&gt;{let t=&#x27;&#x27;,d=null,by=&#x27;&#x27;;const g=w=&gt;{try{const s=w.getSelection(),x=s.toString();if(x.trim().length&gt;t.length){t=x;d={w,s}}}catch(e){}};g(window);document.querySelectorAll(&#x27;iframe&#x27;).forEach(f=&gt;{try{g(f.contentWindow)}catch(e){}});try{const a=d.s.getRangeAt(0).startContainer,els=[...d.w.document.querySelectorAll(&#x27;[data-member-id],[data-name],[data-hovercard-id]&#x27;)].filter(e=&gt;e.contains(a)||(a.compareDocumentPosition(e)&amp;2));for(let i=els.length-1;i&gt;=0;i--){const n=(els[i].getAttribute(&#x27;data-name&#x27;)||els[i].textContent||&#x27;&#x27;).trim();if(n&amp;&amp;n.length&lt;60&amp;&amp;!n.includes(&#x27;@&#x27;)&amp;&amp;/[A-Za-z]/.test(n)){by=n;break}}}catch(e){}window.open(&#x27;@@APP@@/chat/quick#chat=&#x27;+encodeURIComponent(t.trim())+&#x27;&amp;by=&#x27;+encodeURIComponent(by),&#x27;jobreplies_add&#x27;,&#x27;width=440,height=230,left=&#x27;+(screen.availWidth-470)+&#x27;,top=80&#x27;)})()" onclick="event.preventDefault(); toast('Drag this button to your bookmarks bar, then use it in Google Chat.')">Send to Start-Chey-Bey</a>
+      Then in Google Chat, select the job description and click it. This box opens with the text already filled in.
+      <div class="bm-alt">Keep this tab open while you use it: the jobs are saved from here.</div>
+      <div class="bm-alt">Dragging doesn't work? <button type="button" class="small-btn" onclick="copyText(document.querySelector('.chat-tip .bm').getAttribute('href'), this, 'Copied')">Copy bookmark</button>
+        then right-click the bookmarks bar, choose <b>Add page…</b>, name it <b>Send to Start-Chey-Bey</b>, paste into <b>URL</b> and click <b>Save</b>.</div>
+    </div>
+  </form>
+</div>
+<div class="undo" id="undo"><span id="undoMsg"></span><button type="button" onclick="undoPending()">Undo</button><i id="undoBar"></i></div>
+<form id="gmail-form" method="post" action="/process" hidden></form>
+<div id="rpanel" hidden>
+  <div class="grip" title="Drag to resize" onmousedown="dragResume(event)" ondblclick="sizeResume(null)"></div>
+  <div class="bar"><b id="rpanel-name"></b><a id="rpanel-download" class="muted" href="#">Download</a><button type="button" onclick="closeResume()">✕ Close</button></div>
+  <iframe id="rpanel-frame" title="Resume"></iframe>
+</div>
+<script>
+// Resumes page: upload many files or a whole folder (picker or drag-and-drop), one at a time with progress.
+(function () {
+  const drop = document.getElementById("rs-drop");
+  if (!drop) return;
+  const OK = /\.(docx|pdf)$/i;
+  const hidden = path => path.split("/").some(part => part.startsWith(".") || part.startsWith("~$") || part === "__MACOSX");
+  // Walk a dropped folder (and its subfolders) into a flat list of {file, path}.
+  async function walk(entry, out) {
+    if (entry.isFile) {
+      out.push(await new Promise(res => entry.file(f => res({file: f, path: entry.fullPath.replace(/^\//, "")}), () => res(null))));
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise(res => reader.readEntries(res, () => res([])));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e, out);
+      }
+    }
+  }
+  async function upload(items) {
+    items = items.filter(Boolean);
+    const use = items.filter(i => OK.test(i.path) && !hidden(i.path));
+    let ignored = items.length - use.length;
+    const name = document.getElementById("rs-name").value.trim();
+    const box = document.getElementById("rs-progress"), fill = document.getElementById("rs-bar-fill"),
+          status = document.getElementById("rs-status"), log = document.getElementById("rs-log");
+    if (!use.length) { toast("No .docx or .pdf files found" + (ignored ? " (" + ignored + " other file(s) skipped)." : "."), true); return; }
+    box.hidden = false; log.innerHTML = ""; fill.style.width = "0";
+    let added = 0, skipped = 0, failed = 0;
+    for (let i = 0; i < use.length; i++) {
+      status.textContent = "Uploading " + (i + 1) + " of " + use.length + ": " + use[i].path;
+      const fd = new FormData();
+      fd.append("file", use[i].file, use[i].file.name);
+      if (use.length === 1 && name) fd.append("name", name);
+      let r;
+      try { r = await (await fetch("/resumes/upload-one", {method: "POST", body: fd})).json(); }
+      catch (e) { r = {status: "failed", reason: "couldn't reach the app"}; }
+      if (r.status === "added") added++; else if (r.status === "skipped") skipped++; else failed++;
+      const li = document.createElement("li"); li.className = r.status;
+      li.textContent = (r.status === "added" ? "Added " + r.name : (r.status === "skipped" ? "Skipped " : "Failed ") + use[i].path + ": " + r.reason);
+      log.appendChild(li);
+      fill.style.width = Math.round((i + 1) / use.length * 100) + "%";
+    }
+    let changed = 0;
+    if (added) {
+      status.textContent = "Re-checking waiting jobs against all resumes…";
+      try { changed = (await (await fetch("/resumes/rescore", {method: "POST"})).json()).changed || 0; } catch (e) {}
+    }
+    const parts = [added + " added"];
+    if (skipped + ignored) parts.push((skipped + ignored) + " skipped");
+    if (failed) parts.push(failed + " failed");
+    let summary = parts.join(", ") + "." + (changed ? " " + changed + " waiting job(s) now use a better resume." : "");
+    status.textContent = summary;
+    if (added) setTimeout(() => { location.href = "/?" + new URLSearchParams({view: "resumes", info: summary}); }, failed || skipped ? 2500 : 600);
+  }
+  const fromInput = input => upload([...input.files].map(f => ({file: f, path: f.webkitRelativePath || f.name})));
+  document.getElementById("rs-files").onchange = e => fromInput(e.target);
+  document.getElementById("rs-folder").onchange = e => fromInput(e.target);
+  ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(t => drop.addEventListener(t, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", async e => {
+    e.preventDefault();
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    const out = [];
+    if (entries.length) { for (const en of entries) await walk(en, out); }
+    else [...e.dataTransfer.files].forEach(f => out.push({file: f, path: f.name}));
+    upload(out);
+  });
+})();
+// Messages after an action show as a toast in the corner instead of a banner, then the address is tidied.
+(function () {
+  const q = new URLSearchParams(location.search), box = document.getElementById("toasts");
+  function toast(text, err) {
+    const t = document.createElement("div"); t.className = "toast" + (err ? " err" : "");
+    t.innerHTML = "<span></span><button aria-label='Close'>✕</button>"; t.firstChild.textContent = text;
+    t.lastChild.onclick = () => t.remove(); box.appendChild(t);
+    if (!err) setTimeout(() => t.remove(), 6000);
+  }
+  window.toast = toast;
+  if (q.get("info")) toast(q.get("info"));
+  if (q.get("error")) toast(q.get("error"), true);
+  if (q.has("info") || q.has("error")) { q.delete("info"); q.delete("error"); history.replaceState(null, "", location.pathname + (q.toString() ? "?" + q : "") + location.hash); }
+})();
+// Sidebar collapses to an icon rail (toggle at its bottom, or ⌘\ / Ctrl+\ / [). The choice is remembered.
+function toggleSidebar(force) {
+  const html = document.documentElement;
+  const on = html.classList.toggle("side-collapsed", force);
+  localStorage.setItem("sideCollapsed", on ? "1" : "0");
+  const b = document.querySelector(".side-toggle");
+  b.setAttribute("aria-label", on ? "Expand sidebar" : "Collapse sidebar");
+  b.setAttribute("aria-expanded", String(!on));
+}
+document.addEventListener("keydown", e => {
+  const typing = e.target.closest && e.target.closest("input, textarea, select, [contenteditable]");
+  if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); toggleSidebar(); }
+  else if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) toggleSidebar();
+});
+document.querySelector(".side-toggle").setAttribute("aria-expanded", String(!document.documentElement.classList.contains("side-collapsed")));
+// Resumes open in a panel on the right, so the job stays visible on the left. Drag its left edge to resize
+// (double-click resets); the width is remembered. The job cards reflow to whatever width is left.
+function sizeResume(px) {
+  const root = document.documentElement.style;
+  if (!px) { root.removeProperty("--rpanel-w"); localStorage.removeItem("rpanelW"); return; }
+  px = Math.round(Math.max(320, Math.min(px, innerWidth - document.querySelector(".sidebar").offsetWidth - 380)));
+  root.setProperty("--rpanel-w", px + "px"); localStorage.setItem("rpanelW", px);
+}
+if (localStorage.getItem("rpanelW")) sizeResume(+localStorage.getItem("rpanelW"));
+function dragResume(e) {
+  e.preventDefault(); document.body.classList.add("resizing");
+  const move = ev => sizeResume(innerWidth - ev.clientX);
+  addEventListener("mousemove", move);
+  addEventListener("mouseup", () => { removeEventListener("mousemove", move); document.body.classList.remove("resizing"); }, { once: true });
+}
+function openResume(id, name) {
+  const enc = encodeURIComponent(id);
+  document.getElementById("rpanel-name").textContent = name;
+  document.getElementById("rpanel-download").href = "/resumes/" + enc + "/file";
+  document.getElementById("rpanel-frame").src = "/resumes/" + enc + "/view";
+  document.getElementById("rpanel").hidden = false;
+  document.body.classList.add("split");
+}
+function closeResume() {
+  document.getElementById("rpanel").hidden = true;
+  document.getElementById("rpanel-frame").src = "about:blank";
+  document.body.classList.remove("split");
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.resume-link");
+  if (a) { e.preventDefault(); openResume(a.dataset.id, a.dataset.name); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeResume(); });
+// Excel and Google Sheets run a pasted cell that starts with = + - or @ as a formula. A recruiter could hide one in a name
+// or a job title, so those cells get a ' in front, which means "this is text". Phone numbers like +1 (469) 555-0142 stay as they are.
+const asCell = v => /^\s*[=+@-]/.test(v) && !/^\s*[+-]?[\d\s().-]+$/.test(v) ? "'" + v : v;
+// Instant search. Phone numbers match on digits only, so "(469) 555-0142" is found by typing 4695550142.
+function rowText(el) {
+  if (el.dataset.search !== undefined) return el.dataset.search;
+  return [...el.querySelectorAll("input:not([type=checkbox]), select")].map(i => i.value).join(" | ");
+}
+function filterRows(q) {
+  q = q.trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "");
+  const words = q.split(/\s+/).filter(Boolean);
+  let shown = 0, total = 0;
+  document.querySelectorAll(".hit").forEach(el => {
+    const out = el.classList.contains("dout");  // outside the date filter: not counted
+    if (!out) total++;
+    const text = rowText(el).toLowerCase();
+    const digits = text.split("|").map(x => x.replace(/\D/g, "")).join("|");
+    const ok = !q || words.every(w => text.includes(w)) || (qDigits.length >= 3 && qDigits.length === q.replace(/[\s().+-]/g, "").length && digits.includes(qDigits));
+    el.hidden = !ok;
+    if (ok && !out) shown++;
+  });
+  const c = document.getElementById("search-count");
+  if (c) c.textContent = q ? `${shown} of ${total} match` : "";
+}
+// ---------- Submissions: copy for Excel, pick rows, and arrange columns ----------
+// The column layout (order, names, hidden, widths) is saved on the server, which also rewrites the Excel sheet
+// in that order. Hiding, moving and resizing happen in place; adding, renaming or removing a column reloads.
+const SUB = (() => {
+  const el = document.getElementById("sub-layout");
+  return el ? JSON.parse(el.textContent) : null;
+})();
+let subDirty = false;
+function subTable() { return document.getElementById("subs"); }
+function subCols(visibleOnly) { return SUB.columns.filter(c => !visibleOnly || !c.hidden); }
+function subWidth(c) { return c.width || SUB.widths[c.key] || 170; }
+function applySubLayout() {
+  const t = subTable(); if (!t) return;
+  for (const tr of t.rows) {
+    const cells = Object.fromEntries([...tr.cells].filter(td => td.dataset.col).map(td => [td.dataset.col, td]));
+    const last = tr.cells[tr.cells.length - 1];
+    for (const c of SUB.columns) {
+      const td = cells[c.key]; if (!td) continue;
+      tr.insertBefore(td, last); td.hidden = c.hidden;
+      if (td.tagName === "TH") { td.style.width = subWidth(c) + "px"; td.querySelector(".lbl").textContent = c.label; }
+    }
+  }
+  t.style.width = (36 + 170 + subCols(true).reduce((n, c) => n + subWidth(c), 0)) + "px";
+  renderColList();
+}
+let subSaveTimer;
+function saveSubLayout(reload) {
+  clearTimeout(subSaveTimer);
+  const go = async () => {
+    try {
+      const r = await fetch("/submissions/layout", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                   body: JSON.stringify({columns: SUB.columns})});
+      const res = await r.json();
+      if (!r.ok) throw new Error(res.error || "Couldn't save the columns");
+      SUB.columns = res.columns;
+      if (reload) location.reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  if (reload) return go();
+  subSaveTimer = setTimeout(go, 400);  // resizing and dragging send one save, not dozens
+}
+function needsReload() {
+  return !subDirty || confirm("You have unsaved edits in the table. Changing columns reloads the page and loses them. Continue?");
+}
+function moveSubCol(key, beforeKey) {
+  if (key === beforeKey) return;
+  const cols = SUB.columns, from = cols.findIndex(c => c.key === key);
+  const [col] = cols.splice(from, 1);
+  const to = beforeKey ? cols.findIndex(c => c.key === beforeKey) : cols.length;
+  cols.splice(to < 0 ? cols.length : to, 0, col);
+  applySubLayout(); saveSubLayout();
+}
+function renderColList() {
+  const ul = document.getElementById("col-list"); if (!ul) return;
+  ul.innerHTML = "";
+  for (const c of SUB.columns) {
+    const li = document.createElement("li");
+    li.draggable = true; li.dataset.key = c.key;
+    li.innerHTML = '<span class="grip" title="Drag to reorder">⠿</span><input type="checkbox"><span class="cname"></span>';
+    const box = li.querySelector("input"); box.checked = !c.hidden;
+    box.title = c.hidden ? "Show this column" : "Hide this column";
+    box.onchange = () => { c.hidden = !box.checked; applySubLayout(); saveSubLayout(); };
+    const name = li.querySelector(".cname");
+    if (c.custom) {
+      name.innerHTML = '<input class="rename"><button type="button" class="del" title="Remove this column and its values">✕</button>';
+      const inp = name.querySelector("input"); inp.value = c.label;
+      inp.onchange = () => { const v = inp.value.trim(); if (!v) { inp.value = c.label; return; } c.label = v; applySubLayout(); saveSubLayout(); };
+      name.querySelector(".del").onclick = () => {
+        if (!confirm(`Remove the "${c.label}" column? Its values in every row are deleted too.`) || !needsReload()) return;
+        SUB.columns = SUB.columns.filter(x => x.key !== c.key); saveSubLayout(true);
+      };
+    } else name.textContent = c.label;
+    ul.appendChild(li);
+  }
+}
+function addSubColumn(label) {
+  label = label.trim(); if (!label || !needsReload()) return;
+  const key = "c_" + [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, "0")).join("");
+  SUB.columns.push({key, label, custom: true, hidden: false, width: null});
+  saveSubLayout(true);
+}
+function resetSubLayout() {
+  const custom = SUB.columns.filter(c => c.custom);
+  if (custom.length && !confirm(`Reset removes your ${custom.length} added column(s) and their values. Continue?`)) return;
+  if (!needsReload()) return;
+  SUB.columns = []; saveSubLayout(true);  // the server puts the ten default columns back
+}
+// Drag and drop: column headers, and the list in the Columns menu.
+(function () {
+  if (!SUB) return;
+  let dragKey = null;
+  const dropKey = (e, sel) => {
+    const target = e.target.closest(sel); if (!target || !dragKey) return undefined;
+    const r = target.getBoundingClientRect();
+    const after = sel === "li" ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+    const keys = SUB.columns.map(c => c.key), i = keys.indexOf(target.dataset.key || target.dataset.col);
+    return after ? keys[i + 1] || null : keys[i];
+  };
+  for (const [root, sel] of [[subTable().tHead, "th[data-col]"], [document.getElementById("col-list"), "li"]]) {
+    root.addEventListener("dragstart", e => {
+      const it = e.target.closest(sel); if (!it) return;
+      dragKey = it.dataset.key || it.dataset.col; it.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragKey);
+    });
+    root.addEventListener("dragover", e => { if (dragKey && e.target.closest(sel)) e.preventDefault(); });
+    root.addEventListener("drop", e => {
+      const before = dropKey(e, sel); if (before === undefined) return;
+      e.preventDefault(); moveSubCol(dragKey, before);
+    });
+    root.addEventListener("dragend", () => { dragKey = null; root.querySelectorAll(".dragging").forEach(x => x.classList.remove("dragging")); });
+  }
+  // Resize: drag a header's right edge; double-click it to go back to the default width.
+  subTable().tHead.addEventListener("mousedown", e => {
+    if (!e.target.classList.contains("rz")) return;
+    e.preventDefault();
+    const th = e.target.parentNode, c = SUB.columns.find(x => x.key === th.dataset.col);
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+    th.draggable = false; document.body.classList.add("resizing");
+    const move = ev => { c.width = Math.round(Math.max(60, Math.min(900, w0 + ev.clientX - x0))); applySubLayout(); };
+    addEventListener("mousemove", move);
+    addEventListener("mouseup", () => {
+      removeEventListener("mousemove", move); th.draggable = true; document.body.classList.remove("resizing"); saveSubLayout();
+    }, {once: true});
+  });
+  subTable().tHead.addEventListener("dblclick", e => {
+    if (!e.target.classList.contains("rz")) return;
+    SUB.columns.find(x => x.key === e.target.parentNode.dataset.col).width = null; applySubLayout(); saveSubLayout();
+  });
+  // Long values: the full text shows on hover, and edits mark the page as having unsaved changes.
+  subTable().addEventListener("input", e => {
+    if (e.target.matches("input:not([type=checkbox])")) { e.target.title = e.target.value; subDirty = true; }
+  });
+  subTable().addEventListener("submit", () => { subDirty = false; }, true);
+  document.addEventListener("click", e => {  // close the Columns menu on a click outside it
+    const m = document.getElementById("colmenu"); if (m.open && !m.contains(e.target)) m.open = false;
+  });
+  applySubLayout();
+})();
+function subRowsSelected() { return [...document.querySelectorAll("#subs tbody tr")].filter(tr => tr.querySelector(".rowsel").checked); }
+function subSelectAll(on) {
+  document.querySelectorAll("#subs tbody tr").forEach(tr => { if (vis(tr) || !on) tr.querySelector(".rowsel").checked = on; });
+  subSelCount();
+}
+function subSelCount() {
+  const btn = document.getElementById("copy-xl"); if (!btn) return;
+  const n = subRowsSelected().length, shown = [...document.querySelectorAll("#subs tbody tr")].filter(vis);
+  btn.querySelector("span").textContent = n ? `Copy ${n} selected for Excel` : "Copy for Excel";
+  document.getElementById("sel-clear").hidden = !n;
+  const all = document.getElementById("sel-all");
+  all.checked = shown.length > 0 && shown.every(tr => tr.querySelector(".rowsel").checked);
+  all.indeterminate = !all.checked && shown.some(tr => tr.querySelector(".rowsel").checked);
+}
+// Copy as tab-separated text with a header row, plus an HTML table. Excel and Google Sheets use the HTML one
+// (a value with line breaks stays in one cell, and numbers like phone numbers or IDs stay as typed);
+// plain-text editors get the TSV, where tabs, line breaks and quotes are quoted the way Excel expects.
+function subCellValue(tr, key) {
+  const td = tr.querySelector(`td[data-col="${key}"]`); if (!td) return "";
+  const inp = td.querySelector("input");
+  return (inp ? inp.value : td.textContent).trim();
+}
+async function copySubs() {
+  let rows = subRowsSelected();
+  const picked = rows.length > 0;
+  if (!picked) rows = [...document.querySelectorAll("#subs tbody tr")].filter(vis);
+  if (!rows.length) { toast("No rows to copy. Clear the search or the date filter to see them.", true); return; }
+  const cols = subCols(true);
+  const grid = [cols.map(c => c.label), ...rows.map(tr => cols.map(c => asCell(subCellValue(tr, c.key))))];
+  const tsvCell = v => { v = v.replace(/\r\n?/g, "\n"); return /[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const tsv = grid.map(r => r.map(tsvCell).join("\t")).join("\r\n");
+  const esc = v => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, '<br style="mso-data-placement:same-cell">');
+  const text = c => c.key === "date" ? "" : ' style="mso-number-format:\'\\@\'"';
+  const html = '<meta charset="utf-8"><table><thead><tr>' + grid[0].map(h => `<th>${esc(h)}</th>`).join("") + "</tr></thead><tbody>"
+    + grid.slice(1).map(r => "<tr>" + r.map((v, i) => `<td${text(cols[i])}>${esc(v)}</td>`).join("") + "</tr>").join("") + "</tbody></table>";
+  try {
+    if (window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({"text/plain": new Blob([tsv], {type: "text/plain"}),
+                                                          "text/html": new Blob([html], {type: "text/html"})})]);
+    } else await navigator.clipboard.writeText(tsv);
+  } catch (e) {
+    const ta = document.createElement("textarea"); ta.value = tsv; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand("copy"); ta.remove();
+    if (!ok) { toast("Couldn't reach the clipboard: " + e.message, true); return; }
+  }
+  toast(`Copied ${rows.length} ${picked ? "selected " : ""}row${rows.length > 1 ? "s" : ""} × ${cols.length} columns with headers. Paste into Excel or Google Sheets.`);
+}
+// Notes autosave: a second after you stop typing, the note is saved without reloading the page.
+(function () {
+  const box = document.querySelector(".notes");  // fill the window below the header, whatever its height
+  if (box) {
+    const fit = () => { box.style.height = Math.max(380, innerHeight - box.getBoundingClientRect().top - window.scrollY - 16) + "px"; };
+    fit(); addEventListener("resize", fit);
+  }
+  const form = document.getElementById("note-form");
+  if (!form) return;
+  const status = document.getElementById("note-status");
+  let timer = null, saving = false, again = false;
+  async function save() {
+    if (saving) { again = true; return; }
+    const data = new FormData(form);
+    if (!data.get("title").trim() && !data.get("body").trim()) { status.textContent = "New note"; return; }
+    saving = true; status.textContent = "Saving…";
+    try {
+      const r = await fetch(form.action, {method: "POST", body: new URLSearchParams(data), headers: {"X-Requested-With": "fetch"}});
+      const res = await r.json();
+      if (!r.ok) throw new Error(res.error || "Couldn't save");
+      if (!form.action.match(/\/notes\/\d+$/)) {  // first save of a new note
+        form.action = "/notes/" + res.id;
+        history.replaceState(null, "", "/?view=notes&note=" + res.id);
+        const item = document.createElement("a");
+        item.className = "nitem hit on"; item.href = "/?view=notes&note=" + res.id;
+        item.innerHTML = '<span class="nt" id="list-title"></span><span class="nm">Just now</span><span class="ns"></span>';
+        document.querySelectorAll(".nitem.on").forEach(x => x.classList.remove("on"));
+        document.querySelector(".nbar").after(item);
+      }
+      const t = document.getElementById("list-title");
+      if (t) { t.textContent = data.get("title").trim() || "Untitled note"; t.parentElement.querySelector(".ns").textContent = data.get("body").slice(0, 80); }
+      status.textContent = "Saved " + new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+    } catch (e) { status.textContent = "Not saved: " + e.message; }
+    saving = false;
+    if (again) { again = false; save(); }
+  }
+  form.addEventListener("input", () => { status.textContent = "Unsaved changes"; clearTimeout(timer); timer = setTimeout(save, 1000); });
+  form.addEventListener("change", () => { clearTimeout(timer); save(); });
+  form.addEventListener("submit", e => { e.preventDefault(); clearTimeout(timer); save(); });
+  window.addEventListener("beforeunload", e => { if (status.textContent === "Unsaved changes") { save(); } });
+  document.addEventListener("keydown", e => { if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); clearTimeout(timer); save(); } });
+})();
+function toggleDetails(a) {
+  const row = a.closest("tbody").querySelector("tr.details");
+  row.hidden = !row.hidden;
+  a.textContent = row.hidden ? "▸ Show details" : "▾ Hide details";
+}
+document.addEventListener("keydown", e => {
+  const s = document.getElementById("search");
+  if (s && e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); s.focus(); }
+});
+async function useTemplate(id, sel) {
+  const status = document.getElementById("ts-" + id);
+  status.textContent = "Updating…";
+  const r = await fetch("/item/" + id + "/template", {method: "POST", body: new URLSearchParams({template_id: sel.value})});
+  const data = await r.json();
+  if (r.ok) { document.getElementById("b-" + id).value = data.body; autoSize(document.getElementById("b-" + id)); status.textContent = "Reply updated"; }
+  else { status.textContent = data.error || "Could not switch template"; }
+  setTimeout(() => status.textContent = "", 2000);
+}
+document.querySelectorAll(".localtime").forEach(el => {
+  const d = new Date(el.dataset.iso);
+  if (!isNaN(d)) el.textContent = el.classList.contains("short") ? d.toLocaleDateString([], {month: "short", day: "numeric"}) : d.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+});
+// The tailor prompt holds your whole resume, so it isn't put in every card (that made the page several MB).
+// It's fetched when the pointer reaches the button, so the click can copy it right away.
+const prompts = {}, promptText = {};
+function loadPrompt(id) {
+  return prompts[id] || (prompts[id] = fetch("/item/" + id + "/prompt").then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(t => promptText[id] = t, e => { delete prompts[id]; throw e; }));
+}
+function copyPrompt(id, btn) {
+  if (promptText[id] != null) return copyText(promptText[id], btn, "Prompt copied");  // usually already here
+  const text = loadPrompt(id), done = () => { const t = btn.innerHTML; btn.textContent = "Prompt copied"; setTimeout(() => btn.innerHTML = t, 1500); };
+  // ClipboardItem with a promise keeps Safari happy while the text is still loading; otherwise copy once it arrives.
+  const viaItem = window.ClipboardItem && navigator.clipboard.write
+    ? navigator.clipboard.write([new ClipboardItem({"text/plain": text.then(t => new Blob([t], {type: "text/plain"}))})])
+    : Promise.reject();
+  viaItem.catch(() => text.then(t => navigator.clipboard.writeText(t))).then(done, () => toast("Couldn't copy the prompt. Try again.", true));
+}
+function copyText(text, btn, done) {
+  navigator.clipboard.writeText(text).then(() => {
+    const t = btn.innerHTML; btn.textContent = done || "Copied"; setTimeout(() => btn.innerHTML = t, 1500);
+  });
+}
+// ---------- Add from chat ----------
+function openChat(text) { chatBg.hidden = false; chatText.value = text || chatText.value; chatText.focus(); }
+function closeChat() { chatBg.hidden = true; }
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !chatBg.hidden) closeChat(); });
+// The bookmark adds a job in a small window and announces it here, so this tab shows it without a new tab.
+const jrChannel = new BroadcastChannel("jobreplies");
+jrChannel.onmessage = e => {
+  const m = e.data || {};
+  if (m.type !== "added" && m.type !== "exists") return;
+  jrChannel.postMessage({type: "here"});
+  jrShow(m);
+};
+// Also called by the "Send to Start-Chey-Bey" Chrome button after it switches to this tab.
+window.jrShow = m => {
+  const view = m.status === "rejected" ? "skipped" : (m.status === "sent" || m.status === "drafted") ? "sent" : "";
+  const go = () => { location.href = "/?" + new URLSearchParams({info: m.info, view: view || "chat"}) + (m.id && !view ? "#job-" + m.id : ""); };
+  // Reload straight away unless you're in the middle of something here; then just offer a link.
+  const busy = document.querySelector("#chatBg:not([hidden]), .jc.open textarea:focus, .jc.open input:focus, #undo.on")
+            || !["chat", null].includes(new URLSearchParams(location.search).get("view"));
+  if (m.type === "added" && !busy) return go();
+  const t = document.createElement("div"); t.className = "toast" + (m.type === "exists" ? " err" : "");
+  t.innerHTML = "<span></span> <a href='#'>Show</a> <button aria-label='Close'>✕</button>";
+  t.firstChild.textContent = m.type === "added" ? "New job from chat: " + (m.title || "added") + "." : m.info;
+  t.querySelector("a").onclick = ev => { ev.preventDefault(); go(); };
+  t.lastChild.onclick = () => t.remove(); document.getElementById("toasts").appendChild(t);
+};
+// Job details: collapsed under a "Job details" dropdown so the open card fits on a laptop screen.
+// Open it (or click "+ Add location" / "+ Add rate" up top) to fill in or fix a field. Saved in the app and Excel.
+function editDetails(card, key) {
+  openJob(card);
+  card.querySelector(".jdetails").open = true;
+  const input = card.querySelector('.details-form [name="' + (key || "job_title") + '"]');
+  setTimeout(() => { input.scrollIntoView({block: "nearest"}); input.focus(); }, 60);
+}
+function closeDetails(card, reset) {
+  const f = card.querySelector(".details-form");
+  if (reset) { f.reset(); f.querySelector("button").disabled = true; }
+  card.querySelector(".jdetails").open = false;
+}
+const editDetail = (cell, key) => editDetails(cell.closest(".jc"), key);
+// The "To" line on the card's header follows the To field, so you always see who the reply goes to before Apply.
+function showTo(input) {
+  const card = input.closest(".jc"), el = card.querySelector(".jc-to"), addr = input.value.trim();
+  const name = (card.querySelector('.details-form [name="recruiter_name"]') || {}).value || addr.split("@")[0];
+  el.classList.toggle("none", !addr);
+  el.title = addr ? "Your reply goes to " + name + " <" + addr + ">" : "Type the address in the To field";
+  el.innerHTML = addr ? "To <b></b> · <i></i>" : "No email address to send to yet";
+  if (addr) { el.querySelector("b").textContent = name; el.querySelector("i").textContent = addr; }
+}
+function countBlanks(card) {
+  const n = card.querySelectorAll(".details-form label.blank").length, el = card.querySelector(".nblank");
+  if (el) el.textContent = n ? "· " + n + " not given" : "";
+}
+document.querySelectorAll(".jc").forEach(c => c.querySelector(".jdetails") && countBlanks(c));
+document.querySelectorAll(".jdetails").forEach(d => d.addEventListener("toggle", () => {
+  d.querySelector(".jd-chev").textContent = d.open ? "Hide" : "Show";
+  if (d.open) setTimeout(() => d.scrollIntoView({block: "nearest", behavior: "smooth"}), 30);
+}));
+document.querySelectorAll(".details-form").forEach(f => f.addEventListener("input", () => f.querySelector("button").disabled = false));
+async function saveDetails(e, id) {
+  e.preventDefault();
+  const f = e.target, btn = f.querySelector("button"), card = f.closest(".jc");
+  btn.disabled = true; btn.textContent = "Saving…";
+  const r = await fetch("/item/" + id + "/details", {method: "POST", body: new FormData(f), headers: {"X-Requested-With": "fetch"}});
+  const data = await r.json().catch(() => ({}));
+  btn.textContent = "Save details";
+  if (!r.ok) { btn.disabled = false; return toast(data.error || "Couldn't save.", true); }
+  const v = k => f.elements[k].value.trim();
+  f.querySelectorAll("label").forEach(l => l.classList.toggle("blank", !l.querySelector("input").value.trim()));
+  // make the typed values the form's new starting point (so Cancel goes back to them)
+  f.querySelectorAll("input").forEach(i => i.defaultValue = i.value);
+  countBlanks(card); closeDetails(card);
+  // show the new values on the card straight away
+  card.querySelector(".jc-title b").textContent = v("job_title") || card.dataset.title;
+  card.dataset.title = v("job_title") || card.dataset.title;
+  for (const [k, empty] of [["location", "+ Add location"], ["pay_rate", "+ Add rate"]]) {
+    const cell = card.querySelector('[data-show="' + k + '"]');
+    cell.firstChild.nodeValue = v(k) || empty; cell.classList.toggle("unset", !v(k));
+    cell.onclick = v(k) ? null : ev => { ev.stopPropagation(); editDetail(cell, k); };
+  }
+  const form = card.querySelector(".jc-reply");
+  showTo(form.elements.to);
+  if (data.body) { form.elements.body.value = data.body; autoSize(form.elements.body); }
+  if (data.subject) form.elements.subject.value = data.subject;
+  toast("Details saved" + (data.body ? ", and the email was updated to match." : ". Your email wording was left as you wrote it."));
+}
+// The skill chips in the open card: missing first, then the ones you have, nice-to-have, soft skills last.
+// Same order and cut-off as the template above. A long list shows 12 (and always every missing one) plus "+N more".
+function skillChips(card, id, d, esc) {
+  const list = card.querySelector(".skills-list"), g = {miss: [], have: [], nice: [], soft: []};
+  for (const [cat, names] of Object.entries(d.stack)) for (const n of names) {
+    const k = d.missing.includes(n) ? "miss" : cat === "Soft skills" ? "soft" : cat === "Nice to have" ? "nice" : "have";
+    g[k].push([n, k, cat + (k === "miss" ? " · not in your resume" : k === "soft" ? " · doesn't change the match" : ""), cat]);
+  }
+  const all = [...g.miss, ...g.have, ...g.nice, ...g.soft], keep = all.length <= 14 ? all.length : Math.max(12, g.miss.length), more = all.length - keep;
+  list.innerHTML = all.map(([n, k, tip, cat], i) => `<span class="tech ${k === "have" ? "" : k}${i >= keep ? " xtra" : ""}" title="${esc(tip)}" data-cat="${esc(cat)}">${esc(n)}<button type="button" title="Remove ${esc(n)}" aria-label="Remove ${esc(n)}">×</button></span>`).join("")
+    + (more ? `<button type="button" class="sk-more" data-n="${more}" onclick="toggleSkills(this)">${list.classList.contains("all") ? "Show less" : "+" + more + " more"}</button>` : "")
+    || '<span class="muted">No skills yet. Add the ones this job asks for.</span>';
+  list.querySelectorAll(".tech button").forEach(b => b.onclick = () => changeSkills(id, "", b.parentNode.firstChild.nodeValue, b));
+  if (list.classList.contains("bycat")) layByCategory(list);
+  card.querySelector(".sk-count").innerHTML = (g.miss.length ? `<em title="Red = not in your resume">${g.miss.length} missing</em> · ` : "") + (all.length ? g.have.length + g.nice.length + " matched" : "");
+}
+// "By type" shows every skill under its type (Backend, Cloud…); click again for the short row.
+function layByCategory(list) {
+  const groups = new Map();
+  list.flat = [...list.children];
+  list.flat.filter(c => c.matches(".tech")).forEach(c => groups.set(c.dataset.cat, [...(groups.get(c.dataset.cat) || []), c]));
+  if (!groups.size) return;
+  list.replaceChildren(...[...groups].map(([cat, chips]) => {
+    const row = document.createElement("div"), label = document.createElement("span");
+    row.className = "catrow"; label.className = "techcat"; label.textContent = cat;
+    row.append(label, ...chips); return row;
+  }));
+}
+function groupSkills(btn) {
+  const list = btn.closest(".sp").querySelector(".skills-list"), on = list.classList.toggle("bycat");
+  btn.textContent = on ? "Short list" : "By type"; btn.setAttribute("aria-pressed", String(on));
+  on ? layByCategory(list) : list.replaceChildren(...list.flat);
+}
+function toggleSkills(btn) {
+  const on = btn.parentNode.classList.toggle("all");
+  btn.textContent = on ? "Show less" : "+" + btn.dataset.n + " more";
+}
+function toggleAddSkill(btn) {
+  const f = btn.closest(".sp").querySelector(".add-skill"); f.hidden = !f.hidden;
+  btn.textContent = f.hidden ? "+ Add" : "Done"; btn.setAttribute("aria-expanded", String(!f.hidden));
+  f.hidden ? btn.focus() : f.elements.add.focus();
+}
+// Skills: add one the app didn't pick up, or remove a wrong one (×). The match % and Claude prompt follow.
+async function changeSkills(id, add, remove, el) {
+  if (!add.trim() && !remove) return;
+  const body = new FormData(); body.append("add", add); body.append("remove", remove);
+  const r = await fetch("/item/" + id + "/skills", {method: "POST", body, headers: {"X-Requested-With": "fetch"}});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) return toast(d.error || "Couldn't change the skills.", true);
+  const card = document.getElementById("job-" + id);
+  const esc = t => t.replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  skillChips(card, id, d, esc);
+  // the match %, the missing line on the card, and the Claude prompt
+  const pct = d.coverage, has = Object.keys(d.stack).length;
+  card.querySelector(".jc-match").innerHTML = has ? `<b>${pct}%</b><i style="--w: ${pct}%"></i><span>match</span>` : '<b class="na">—</b><span>no skills found</span>';
+  card.classList.remove("t-good", "t-ok", "t-low", "t-none");
+  card.classList.add(!has ? "t-none" : pct >= 90 ? "t-good" : pct >= 60 ? "t-ok" : "t-low");
+  card.dataset.pct = has ? pct : 0; card.dataset.tailor = d.missing.length ? 1 : 0;
+  card.dataset.strong = has && pct >= 90 && card.querySelector('.jc-reply [name="to"]').value.trim() ? 1 : 0;
+  const miss = card.querySelector(".jc-resume .miss, .jc-resume .ok");
+  const line = d.missing.length ? "Missing " + d.missing.join(", ") : has ? "Covers every skill" : "";
+  if (miss) { miss.className = d.missing.length ? "miss" : "ok"; miss.textContent = line; }
+  else if (line) card.querySelector(".jc-resume .rname").insertAdjacentHTML("afterend", `<span class="${d.missing.length ? "miss" : "ok"}">${esc(line)}</span>`);
+  const p = document.getElementById("p-" + id); if (p) p.value = d.prompt;
+  if (add) { el.elements.add.value = ""; el.elements.add.focus(); }
+  toast(add ? (d.missing.length ? "Added. Match is now " + pct + "%." : "Added. Your resume covers every skill.") : "Removed. Match is now " + pct + "%.");
+}
+function setSharer(id, input) {  // who shared a chat job; saved straight away
+  const body = new FormData(); body.append("name", input.value);
+  fetch("/item/" + id + "/shared-by", {method: "POST", body, headers: {"X-Requested-With": "fetch"}})
+    .then(r => r.ok ? toast("Saved. It shows under " + (input.value || "Not set") + " next time the page loads.") : toast("Couldn't save that.", true));
+}
+function chatFromHash() {  // opened by the "Send to Start-Chey-Bey" bookmark
+  if (!location.hash.startsWith("#chat=")) return;
+  let [text, by] = location.hash.slice(6).split("&by=");
+  try { text = decodeURIComponent(text); by = decodeURIComponent(by || ""); } catch (e) {}
+  history.replaceState(null, "", location.pathname + location.search);
+  if (by) chatBy.value = by;  // the sender's name, read from Google Chat by the bookmark
+  openChat(text);
+}
+chatFromHash();
+window.addEventListener("hashchange", chatFromHash);
+// ---------- Command palette (Cmd+K or Ctrl+K): find any job, recruiter or phone number, or run an action ----------
+let palSel = 0;
+const palItems = () => [...document.querySelectorAll("#palList .pal-it")].filter(x => !x.hidden);
+function palPaint() { palItems().forEach((x, i) => x.classList.toggle("on", i === palSel)); const on = palItems()[palSel]; if (on) on.scrollIntoView({block: "nearest"}); }
+function openPal() { palBg.hidden = false; palIn.value = ""; palFilter(); palIn.focus(); }
+function closePal() { palBg.hidden = true; }
+function palFilter() {
+  const q = palIn.value.trim().toLowerCase(), digits = q.replace(/\D/g, ""), words = q.split(/\s+/).filter(Boolean);
+  document.querySelectorAll("#palList .pal-it").forEach(x => {
+    const text = (x.dataset.t + " " + x.textContent).toLowerCase();
+    x.hidden = !(!q || words.every(w => text.includes(w)) || (digits.length >= 3 && text.replace(/\D/g, "").includes(digits)));
+  });
+  document.querySelectorAll("#palList .pal-grp").forEach(g => {  // hide a heading when nothing under it matches
+    let n = g.nextElementSibling, any = false;
+    while (n && !n.classList.contains("pal-grp")) { if (n.classList.contains("pal-it") && !n.hidden) any = true; n = n.nextElementSibling; }
+    g.hidden = !any;
+  });
+  palNone.hidden = palItems().length > 0; palSel = 0; palPaint();
+}
+function palRun(it) {
+  closePal();
+  if (it.dataset.run === "chat") return openChat();
+  if (it.dataset.run === "gmail") return document.getElementById("gmail-form").submit();
+  if (it.dataset.run === "strong") return applyMany(strongCards());
+  const card = it.dataset.job && document.getElementById(it.dataset.job);
+  if (card) { openJob(card); return; }
+  location.href = it.getAttribute("href");
+}
+palIn.addEventListener("input", palFilter);
+palIn.addEventListener("keydown", e => {
+  const n = palItems().length;
+  if (e.key === "ArrowDown") { palSel = (palSel + 1) % n; palPaint(); e.preventDefault(); }
+  if (e.key === "ArrowUp") { palSel = (palSel - 1 + n) % n; palPaint(); e.preventDefault(); }
+  if (e.key === "Enter" && palItems()[palSel]) { e.preventDefault(); palRun(palItems()[palSel]); }
+});
+document.getElementById("palList").addEventListener("click", e => { const it = e.target.closest(".pal-it"); if (it) { e.preventDefault(); palRun(it); } });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palBg.hidden ? openPal() : closePal(); }
+  if (e.key === "Escape" && !palBg.hidden) closePal();
+});
+// Sent tab opened from the palette: fill in the search box.
+if (location.hash.startsWith("#q=") && document.getElementById("search")) {
+  const s = document.getElementById("search"); s.value = decodeURIComponent(location.hash.slice(3)); filterRows(s.value);
+  const shown = [...document.querySelectorAll(".sent-card")].filter(vis);
+  if (shown.length === 1) openJob(shown[0]);  // one match: open it straight away
+}
+
+// ---------- From email / From chat: job cards ----------
+const cards = () => [...document.querySelectorAll(".jobs .jc")].filter(c => !c.classList.contains("gone"));
+function toggleJob(card) { card.classList.contains("open") ? card.classList.remove("open") : openJob(card); }
+function openJob(card) {  // one job open at a time, so it's always clear which reply belongs to which job
+  const was = card.classList.contains("open");
+  document.querySelectorAll(".jc.open").forEach(c => c !== card && c.classList.remove("open"));
+  card.hidden = false; card.classList.remove("dout"); card.classList.add("open"); fitCard(card);
+  if (card.classList.contains("unread")) markRead([card], true);  // opening a job marks it read, like an email
+  if (!was) setTimeout(() => card.scrollIntoView({behavior: "smooth", block: "start"}), 30);
+}
+// Size the open card's body to the window, so the reply, resume, skills and details all show without scrolling the page.
+// Only the right-hand column scrolls if it still doesn't fit. Phones/narrow windows (one column) are left alone.
+function fitCard(card) {
+  const body = card && card.querySelector(".jc-body.fit"); if (!body) return;
+  const top = document.querySelector(".topbar").offsetHeight, head = card.querySelector(".jc-head").offsetHeight;
+  body.style.setProperty("--fit-h", Math.max(440, innerHeight - top - head - 26) + "px");
+  autoSize(body.querySelector(".jc-reply textarea"));
+  document.documentElement.style.setProperty("--topbar-h", top + "px");  // the open card's header (with Apply) sticks below it
+}
+addEventListener("resize", () => fitCard(document.querySelector(".jc.open")));
+// The reply box grows to fit the text, never shrinks below what you dragged it to, and scrolls only past ~70% of the window.
+function autoSize(ta) {
+  if (!ta || !ta.offsetParent) return;
+  const cap = innerHeight * .7;
+  ta.style.overflowY = "hidden";
+  if (ta.scrollHeight > ta.clientHeight) ta.style.height = Math.min(ta.scrollHeight + 2, cap) + "px";
+  if (ta.scrollHeight > cap) ta.style.overflowY = "auto";
+}
+document.addEventListener("input", e => { if (e.target.matches(".jc-body.fit .jc-reply textarea")) autoSize(e.target); });
+const strongCards = () => cards().filter(c => c.dataset.strong === "1" && vis(c));
+const selectedCards = () => cards().filter(c => c.querySelector(".sel").checked);
+function updateBulk() {
+  const n = selectedCards().length, b = document.getElementById("bulk");
+  if (!b) return;
+  document.getElementById("nsel").textContent = n; b.classList.toggle("on", n > 0);
+  cards().forEach(c => c.classList.toggle("picked", c.querySelector(".sel").checked));
+}
+function selectAll(on) { cards().forEach(c => { if (vis(c)) c.querySelector(".sel").checked = on; }); const a = document.getElementById("selall"); if (a) a.checked = on; updateBulk(); }
+document.querySelectorAll(".fchip").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".fchip").forEach(x => x.classList.toggle("on", x === b));
+  cards().forEach(c => c.hidden = b.dataset.f === "strong" ? c.dataset.strong !== "1" : b.dataset.f === "tailor" ? c.dataset.tailor !== "1"
+                                : b.dataset.f === "unread" ? !c.classList.contains("unread") : false);
+});
+// Read / unread, like an email: a new job is unread (bold, blue dot) until you open it.
+// Mark as unread (envelope on the card, or the bar when cards are selected) brings it back.
+// A card you read while the Unread filter is on stays in view until you pick a filter again.
+function setReadLook(card, read) {
+  card.classList.toggle("unread", !read);
+  const b = card.querySelector(".readbtn"); if (b) b.title = read ? "Mark as unread" : "Mark as read";
+}
+function paintUnread(ids, read) {  // the blue numbers next to From email / From chat: count only the dates picked
+  const set = new Set(ids);
+  ["review", "chat"].forEach(k => (NAV[k] || []).forEach(x => { if (set.has(x[0])) x[2] = read ? 0 : 1; }));
+  paintNav();
+}
+function refreshUnread() {
+  const chip = document.querySelector('.fchip[data-f="unread"]');
+  if (chip) chip.textContent = "Unread " + cards().filter(c => c.classList.contains("unread") && !c.classList.contains("dout")).length;
+}
+async function markRead(list, read) {
+  list = list.filter(c => c && c.classList.contains("unread") === read);
+  if (!list.length) return;
+  list.forEach(c => { setReadLook(c, read); if (!read) c.classList.remove("open"); });
+  refreshUnread();
+  try {
+    const r = await fetch("/jobs/read", {method: "POST", headers: {"Content-Type": "application/json"},
+                                         body: JSON.stringify({ids: list.map(c => c.dataset.id), read})});
+    if (!r.ok) throw new Error(r.status);
+    paintUnread(list.map(c => c.dataset.id), read);
+  } catch (e) {
+    list.forEach(c => setReadLook(c, !read)); refreshUnread();
+    toast("Couldn't save that. Is the app still running?", true);
+  }
+}
+const toggleRead = card => markRead([card], card.classList.contains("unread"));
+
+// ---------- Date filter (From email, From chat, Sent, Submissions) ----------
+// Every row carries data-ts: when the job came in (From email / From chat; a chat job "comes in" when you add it),
+// when your reply went out (Sent), or its Date column (Submissions). Days follow this computer's clock, so
+// "Today" starts at your midnight. Rows outside the dates get the "dout" class, while the chips and the search
+// use .hidden, so all three combine: e.g. Today + 90%+ shows only today's strong matches, and
+// "Apply to all 90%+" and Select all only take the jobs you can see. One choice for the whole app (pick Today on
+// From email and Sent opens on Today too); it lasts until you close the tab. The sidebar badges count the same dates.
+function vis(el) { return !el.hidden && !el.classList.contains("dout"); }
+// Sidebar badge data (see "Sidebar badges follow the date filter" below), set up before anything paints.
+const NAV = (() => { try { return JSON.parse(document.getElementById("nav-stamps").textContent); } catch (e) { return {}; } })();
+const navGone = new Set();  // jobs you just applied to or skipped (they leave the badge at once, back on Undo)
+const DLABEL = {today: "today", yesterday: "yesterday", 7: "the last 7 days", 30: "the last 30 days", custom: "the dates you picked"};
+const dateRows = () => [...document.querySelectorAll(".jobs .jc, .sentlist .jc, #subs tbody tr")];
+const DKEY = "dateFilter";
+const dayStart = (y, m, d) => new Date(y, m, d).getTime();  // local midnight (handles the DST change days)
+function dateRange(v, f, t) {
+  const n = new Date(), [y, m, d] = [n.getFullYear(), n.getMonth(), n.getDate()];
+  if (v === "today") return [dayStart(y, m, d), dayStart(y, m, d + 1)];
+  if (v === "yesterday") return [dayStart(y, m, d - 1), dayStart(y, m, d)];
+  if (v === "7" || v === "30") return [dayStart(y, m, d + 1 - Number(v)), dayStart(y, m, d + 1)];
+  if (v === "custom") {
+    const day = (s, add) => { const [a, b, c] = s.split("-").map(Number); return dayStart(a, b - 1, c + add); };
+    return [f ? day(f, 0) : -Infinity, t ? day(t, 1) : Infinity];  // both days included
+  }
+  return null;  // Any date
+}
+function setDate(v) {
+  const sel = document.getElementById("dsel"); if (!sel) return;
+  sel.value = v; sel.classList.toggle("on", v !== "all");
+  document.getElementById("drange").hidden = v !== "custom";
+  const r = dateRange(v, document.getElementById("dfrom").value, document.getElementById("dto").value);
+  dateRows().forEach(el => {
+    const ts = +el.dataset.ts, out = !!r && !(ts >= r[0] && ts < r[1]);
+    el.classList.toggle("dout", out);
+    const box = out && el.querySelector(".sel, .rowsel"); if (box) box.checked = false;  // nothing hidden stays selected
+  });
+  try { sessionStorage.setItem(DKEY, JSON.stringify({v, from: document.getElementById("dfrom").value, to: document.getElementById("dto").value})); } catch (e) {}
+  const rows = dateRows().filter(el => !el.classList.contains("gone")), shown = rows.filter(el => !el.classList.contains("dout"));
+  document.getElementById("dnone").hidden = !rows.length || shown.length > 0;
+  const chip = f => document.querySelector('.fchip[data-f="' + f + '"]');
+  if (chip("all")) {  // the chip numbers count only the days you picked
+    chip("all").textContent = "All " + shown.length;
+    chip("strong").textContent = "90%+ " + shown.filter(c => +c.dataset.pct >= 90).length;
+    chip("tailor").textContent = "Needs tailoring " + shown.filter(c => c.dataset.tailor === "1").length;
+    refreshUnread(); updateBulk();
+  }
+  const s = document.getElementById("search"); if (s) filterRows(s.value);
+  if (document.getElementById("subs")) subSelCount();
+  paintNav();
+}
+// ---------- Sort: Best match or Newest first (From email, From chat) ----------
+// Only moves the cards, so the chips, the dates, ticked boxes and a reply you're typing stay as they are.
+// Uses data-pct (match %) and data-ts (when the job came in, the same time the date filter uses). Ties in one are
+// settled by the other. Remembered like the date filter: one choice for both pages, until you close the tab.
+// Sent is always newest first, and Submissions keeps its S NO order.
+const SKEY = "jobSort";
+const SORTS = {
+  match: (a, b) => b.dataset.pct - a.dataset.pct || b.dataset.ts - a.dataset.ts,
+  newest: (a, b) => b.dataset.ts - a.dataset.ts || b.dataset.pct - a.dataset.pct,
+};
+const curSort = () => { const s = document.getElementById("ssel"); return SORTS[s && s.value] || SORTS.match; };
+function setSort(v) {
+  const sel = document.getElementById("ssel"); if (!sel) return;
+  sel.value = SORTS[v] ? v : "match"; sel.classList.toggle("on", sel.value !== "match");
+  const list = document.querySelector(".jobs");
+  list.append(...[...list.querySelectorAll(":scope > .jc")].sort(curSort()));
+  try { sessionStorage.setItem(SKEY, sel.value); } catch (e) {}
+}
+// ---------- Sidebar badges follow the date filter ----------
+// The page gets, for every badge, when each item came in (#nav-stamps: From email / From chat jobs with their unread
+// flag, Sent replies, Submissions rows). The badges show only the items inside the dates picked above, on every page,
+// even ones without the date menu. With "Any date" they show everything, as before. Counting a few hundred numbers is instant.
+function paintNav() {
+  let d = null; try { d = JSON.parse(sessionStorage.getItem(DKEY)); } catch (e) {}
+  d = d || {v: "all"};
+  const r = dateRange(d.v, d.from || "", d.to || ""), inR = ts => !r || (ts >= r[0] && ts < r[1]);
+  const tip = n => r ? n + " from " + DLABEL[d.v] + " (date filter)" : "";
+  const put = (href, n, unread) => {
+    const a = document.querySelector('.nav a[href="' + href + '"]'); if (!a) return;
+    const c = a.querySelector(".count"); if (c) { c.textContent = n; c.title = tip(n); }
+    const u = a.querySelector(".ucount"); if (u && unread != null) { u.textContent = unread; u.hidden = !unread; u.title = r ? unread + " unread from " + DLABEL[d.v] : "Unread"; }
+  };
+  [["/", "review"], ["/?view=chat", "chat"]].forEach(([href, k]) => {
+    if (!NAV[k]) return;
+    const rows = NAV[k].filter(x => !navGone.has(x[0]) && inR(x[1]));
+    put(href, rows.length, rows.filter(x => x[2]).length);
+  });
+  if (NAV.sent) put("/?view=sent", NAV.sent.filter(inR).length);
+  if (NAV.subs) put("/?view=submissions", NAV.subs.filter(inR).length);
+}
+// "Today 9:41 AM", "Yesterday 6:56 PM" or "Dec 8" on each job card, so you can see when it came in.
+function paintWhen(list) {
+  const today = dayStart(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+  list.forEach(c => {
+    const el = c.querySelector(".when"), ts = +c.dataset.ts; if (!el || !ts) return;
+    const t = new Date(ts), time = t.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+    el.textContent = ts >= today ? "Today " + time : ts >= today - 864e5 ? "Yesterday " + time : t.toLocaleDateString([], {month: "short", day: "numeric"});
+    el.title = t.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+  });
+}
+paintWhen(cards());
+if (document.getElementById("dsel")) {
+  let saved = null; try { saved = JSON.parse(sessionStorage.getItem(DKEY)); } catch (e) {}
+  if (saved && saved.v && saved.v !== "all") {
+    document.getElementById("dfrom").value = saved.from || ""; document.getElementById("dto").value = saved.to || "";
+    setDate(saved.v);
+  }
+}
+if (document.getElementById("ssel")) {  // the page arrives sorted by best match; reorder only if you picked Newest first
+  let saved = null; try { saved = sessionStorage.getItem(SKEY); } catch (e) {}
+  if (saved === "newest") setSort(saved);
+  else document.getElementById("ssel").value = "match";  // Firefox keeps the old menu choice on reload
+}
+paintNav();
+if (location.hash.startsWith("#job-") || location.hash.startsWith("#sent-")) { const c = document.getElementById(location.hash.slice(1)); if (c) openJob(c); }
+
+// Send and skip wait a few seconds first, so Undo can stop them before anything leaves.
+const DELAY = 6;
+let pending = null;
+function refreshEmpty() {
+  const left = cards().length, e = document.getElementById("empty");
+  if (e) e.hidden = left > 0;
+  document.querySelectorAll(".jobs .jc").forEach(c => c.classList.contains("gone") ? navGone.add(c.dataset.id) : navGone.delete(c.dataset.id));  // the sidebar drops applied/skipped jobs at once, and takes them back on Undo
+  paintNav(); refreshUnread();
+}
+const toOf = c => c.querySelector(".jc-reply").to.value.trim();
+function queueAction(list, kind) {
+  list = list.filter(Boolean);
+  if (kind === "apply") {  // a LinkedIn message is never emailed by Apply or a bulk action: you choose on its card
+    const li = list.filter(c => c.dataset.linkedin && !c.byEmail), only = li.length && list.length === 1;
+    if (li.length) {
+      list = list.filter(c => !li.includes(c));
+      if (only) { openJob(li[0]); li[0].querySelector(".li-btns a").focus(); }
+      else toast((li.length === 1 ? li[0].dataset.title + " came" : li.length + " jobs came") + " from LinkedIn and " + (li.length === 1 ? "was" : "were") + " left out. Open the card to choose how to reply.", true);
+    }
+  }
+  if (kind === "apply") {  // a job from chat may have no address yet: open it so you can type one
+    const noTo = list.filter(c => !toOf(c));
+    if (noTo.length) {
+      openJob(noTo[0]); noTo[0].querySelector(".jc-reply").to.focus();
+      toast((noTo.length === 1 ? "Add an email address for " + noTo[0].dataset.title : noTo.length + " jobs have no email address") + ", then apply.", true);
+      list = list.filter(c => toOf(c));
+    }
+  }
+  if (!list.length) return;
+  if (pending) flushPending();  // a new action sends the previous one straight away
+  list.forEach(c => { c.classList.add("gone"); c.classList.remove("open"); c.querySelector(".sel").checked = false; });
+  updateBulk(); refreshEmpty();
+  const send = {{ 'true' if settings.send_enabled else 'false' }};
+  const what = kind === "skip" ? (list.length === 1 ? "Skipped " + list[0].dataset.title : "Skipped " + list.length + " jobs")
+    : (send ? "Sending " : "Drafting ") + (list.length === 1 ? "reply to " + toOf(list[0]) : list.length + " replies");
+  document.getElementById("undoMsg").textContent = what;
+  const u = document.getElementById("undo"); u.classList.remove("on"); void u.offsetWidth; u.classList.add("on");
+  pending = {list, kind, timer: setTimeout(flushPending, DELAY * 1000)};
+}
+function emailInstead(card) { card.byEmail = true; applyMany([card]); card.byEmail = false; }
+function replyOnLinkedIn(a) {  // the link itself opens the conversation
+  const text = a.closest(".jc-reply").body.value;
+  navigator.clipboard.writeText(text).then(() => toast("Reply copied. Paste it into LinkedIn, then click “I replied on LinkedIn”."),
+                                           () => toast("Couldn't copy the reply. Copy it from the box on the card.", true));
+}
+async function repliedOnLinkedIn(card, btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch("/item/" + card.dataset.id + "/linkedin-replied", {method: "POST", headers: {"X-Requested-With": "fetch"}});
+    const data = await r.json(); if (!r.ok) throw new Error(data.error || "failed");
+    navGone.add(card.dataset.id); card.remove(); updateBulk(); refreshEmpty(); toast("Moved to Sent. Nothing was emailed.");
+  } catch (err) { btn.disabled = false; toast("Could not finish: " + err.message, true); }
+}
+const applyMany = list => queueAction(list, "apply");
+const skipJob = card => queueAction([card], "skip");
+const skipMany = list => queueAction(list, "skip");
+function undoPending() {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pending.list.forEach(c => c.classList.remove("gone"));
+  pending = null; document.getElementById("undo").classList.remove("on"); refreshEmpty();
+  toast("Undone. Nothing was sent.");
+}
+function bodyFor(card, kind) {
+  return kind === "skip" ? new FormData() : new FormData(card.querySelector(".jc-reply"));
+}
+function urlFor(card, kind) { return "/item/" + card.dataset.id + (kind === "skip" ? "/reject" : "/approve"); }
+async function flushPending() {
+  if (!pending) return;
+  const {list, kind, timer} = pending; pending = null; clearTimeout(timer);
+  document.getElementById("undo").classList.remove("on");
+  let ok = 0;
+  for (const c of list) {
+    try {
+      const r = await fetch(urlFor(c, kind), {method: "POST", body: bodyFor(c, kind), headers: {"X-Requested-With": "fetch"}});
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || "failed");
+      ok++; c.remove(); navGone.add(c.dataset.id);
+    } catch (err) {
+      c.classList.remove("gone"); refreshEmpty();
+      toast("Could not finish " + c.dataset.title + ": " + err.message, true);
+    }
+  }
+  if (kind === "apply" && ok) toast(({{ 'true' if settings.send_enabled else 'false' }} ? "Sent " : "Saved drafts for ") + ok + (ok === 1 ? " reply." : " replies."));
+}
+// Leaving the page while a send is waiting: send it now rather than lose it.
+window.addEventListener("pagehide", () => {
+  if (!pending) return;
+  pending.list.forEach(c => navigator.sendBeacon(urlFor(c, pending.kind), bodyFor(c, pending.kind)));
+  pending = null;
+});
+// Gmail is checked on its own by the server every AUTO_CHECK_SECONDS. Every few seconds the page asks what's new:
+// the "Last checked" line stays current, sidebar counts update, and new email jobs slide into the list
+// (nothing else on the page is touched, so a reply you're typing stays as it is).
+(function () {
+  const el = document.getElementById("live"); if (!el) return;
+  let seq = {{ live_seq|default(0) }}, st = null, skew = 0, excelShown = "";
+  const onReview = () => { const v = new URLSearchParams(location.search).get("view"); return !v || v === "review"; };
+  const ago = s => (s = Math.max(0, Math.round(s))) < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago";
+  function paint() {
+    if (!st) return;
+    const last = st.last_checked ? "Last checked " + ago(Date.now() / 1000 - skew - st.last_checked) : "Not checked yet";
+    el.hidden = false; el.classList.toggle("err", !!st.error); el.classList.toggle("off", !st.on);
+    el.title = st.error || (st.on ? "Gmail is checked on its own every " + st.interval + " seconds. Only while this tab is open. It only reads emails; nothing is sent."
+                                  : "Not checking by itself. Sign in to Gmail, or turn it on in Settings.");
+    el.lastChild.textContent = st.checking ? "Checking Gmail…" : st.error ? "Gmail check failed, retrying" + (st.next_in != null ? " in " + ago(st.next_in).replace(" ago", "") : "")
+                             : st.on ? last : "Auto-check off";
+  }
+  async function addCards(ids) {  // fetch only the new cards and put each in its place for the sort you picked
+    const q = new URLSearchParams(location.search); q.set("only", ids.join(","));
+    const doc = new DOMParser().parseFromString(await (await fetch(location.pathname + "?" + q)).text(), "text/html");
+    const list = document.querySelector(".jobs"), added = [];
+    doc.querySelectorAll(".jobs .jc").forEach(c => {
+      if (!ids.includes(c.dataset.id) || document.getElementById(c.id)) return;
+      const node = document.importNode(c, true), order = curSort(); node.classList.add("fresh");
+      const next = [...list.querySelectorAll(":scope > .jc")].find(x => order(node, x) <= 0);
+      next ? next.before(node) : list.appendChild(node);
+      if (node.querySelector(".jdetails")) countBlanks(node);
+      added.push(node);
+    });
+    doc.querySelectorAll(".filters .fchip").forEach(f => { const mine = document.querySelector('.fchip[data-f="' + f.dataset.f + '"]'); if (mine) mine.textContent = f.textContent; });
+    const on = document.querySelector(".fchip.on"); if (on && on.onclick) on.onclick();  // a new card follows the filter you picked
+    paintWhen(added); const ds = document.getElementById("dsel"); if (ds) setDate(ds.value);  // ...and the date you picked
+    refreshEmpty();
+    return added;
+  }
+  function announce(news) {
+    news.slice(0, 3).forEach(e => {
+      const t = document.createElement("div"); t.className = "toast";
+      t.innerHTML = "<span></span> <a href='#'>Show</a> <button aria-label='Close'>✕</button>";
+      t.firstChild.textContent = "New job from " + (e.from || "Gmail") + ": " + e.title;
+      t.querySelector("a").onclick = ev => { ev.preventDefault(); t.remove(); const c = document.getElementById("job-" + e.id); c ? openJob(c) : location.href = "/#job-" + e.id; };
+      t.lastChild.onclick = () => t.remove(); document.getElementById("toasts").appendChild(t);
+      setTimeout(() => t.remove(), 12000);
+    });
+    if (news.length > 3) toast("And " + (news.length - 3) + " more new jobs on From email.");
+  }
+  async function poll() {
+    try {
+      const r = await fetch("/api/live?since=" + seq); if (!r.ok) throw new Error(r.status);
+      st = await r.json(); skew = Date.now() / 1000 - st.now;
+      if (st.excel && st.excel !== excelShown) toast(st.excel + " Your changes are kept and saved once it's closed.", true);
+      excelShown = st.excel;
+      if (st.new.length) {
+        seq = Math.max(seq, ...st.new.map(e => e.seq));
+        if (onReview() && document.querySelector(".jobs")) { try { await addCards(st.new.map(e => e.id)); } catch (e) {} }
+        announce(st.new);
+      }
+      if (st.stamps) { NAV.review = st.stamps.review; NAV.chat = st.stamps.chat; paintNav(); }  // new jobs, reads in other tabs
+    } catch (e) { /* the app may be restarting; try again on the next tick */ }
+    paint();
+  }
+  // Ask every 5 s while the tab is in front. In a background tab nothing is asked or redrawn (the server keeps
+  // checking Gmail on its own), and coming back to the tab catches up at once.
+  let pollTimer = null, paintTimer = null;
+  function start() { if (pollTimer) return; poll(); pollTimer = setInterval(poll, 5000); paintTimer = setInterval(paint, 1000); }
+  function stop() { clearInterval(pollTimer); clearInterval(paintTimer); pollTimer = paintTimer = null; }
+  document.addEventListener("visibilitychange", () => document.hidden ? stop() : start());
+  if (!document.hidden) start();
+})();
+</script>
+</body>
+</html>

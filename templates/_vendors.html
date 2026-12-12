@@ -1,0 +1,307 @@
+{# Vendors page: vendor companies -> recruiters -> jobs, filterable by name, company, state, city and status.
+   The server sends every job once as JSON; all filtering happens here in plain JS (no libraries), so it stays
+   quick on older laptops. Long lists show 60 rows at a time. #}
+<div class="vd" id="vd">
+  <div class="vd-bar">
+    <div class="vd-tabs" role="tablist">
+      <button type="button" data-mode="companies" class="on">Companies</button>
+      <button type="button" data-mode="recruiters">Recruiters</button>
+      <button type="button" data-mode="locations">Locations</button>
+    </div>
+    <input class="search vd-q" id="vdQ" type="search" placeholder="Search vendor, recruiter, email, phone, job or client…">
+    <select id="vdSort" title="Sort the list">
+      <option value="recent">Most recent</option>
+      <option value="jobs">Most jobs</option>
+      <option value="az">A to Z</option>
+    </select>
+    <button type="button" id="vdCopy" title="Copies the jobs that match your filters, ready to paste into Excel">Copy for Excel</button>
+  </div>
+  <div class="vd-filters">
+    <span class="vd-lbl">Status</span>
+    <span class="vd-chips" id="vdStatus">
+      <button type="button" class="vd-chip on" data-s="">All</button>
+      <button type="button" class="vd-chip" data-s="applied">Applied</button>
+      <button type="button" class="vd-chip" data-s="submitted">Submitted</button>
+      <button type="button" class="vd-chip" data-s="waiting">Waiting</button>
+      <button type="button" class="vd-chip" data-s="not_applying">Not applying</button>
+    </span>
+    <span class="vd-lbl">State</span>
+    <select id="vdState"><option value="">Add a state…</option></select>
+    <span class="vd-lbl">City</span>
+    <select id="vdCity"><option value="">Add a city…</option></select>
+    <span class="vd-picked" id="vdPicked"></span>
+    <button type="button" class="vd-clear" id="vdClear" hidden>Clear filters</button>
+  </div>
+  <div class="vd-stats" id="vdStats"></div>
+  <div class="vd-split">
+    <aside class="vd-list" id="vdList"></aside>
+    <section class="vd-detail" id="vdDetail"></section>
+  </div>
+</div>
+<script id="vdData" type="application/json">{{ vendor_data|tojson }}</script>
+<script>
+(function () {
+  const D = JSON.parse(document.getElementById("vdData").textContent);
+  const CO = Object.fromEntries(D.companies.map(c => [c.key, c]));
+  const ST_LABEL = {applied: "Applied", submitted: "Submitted", waiting: "Waiting", not_applying: "Not applying"};
+  const PAGE = 60;
+  // Filters live in the address (#mode=…&st=TX,MI…), so Back and refresh keep them.
+  const F = {mode: "companies", q: "", status: "", states: [], cities: [], sort: "recent", sel: "", shown: PAGE};
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[c]);
+  const hue = t => [...(t || "x")].reduce((a, c) => a + c.charCodeAt(0), 0) * 37 % 360;
+  const initials = t => (t || "?").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
+  const cityKey = p => p.city + "|" + p.state;
+  const placeText = p => p.city && p.state ? p.city + ", " + p.state : p.city || p.state;
+  const day = iso => { if (!iso) return "—"; const d = new Date(iso + "T12:00:00"); return d.toLocaleDateString(undefined, {month: "short", day: "numeric"}); };
+  for (const j of D.jobs) {  // one lower-case string per job for the search box
+    const c = CO[j.vendor] || {};
+    j.hay = [c.name, (c.domains || []).join(" "), j.recruiter, j.email, j.phone, j.title, j.client, j.location].join(" | ").toLowerCase();
+    j.jobStates = [...new Set(j.places.map(p => p.state).filter(Boolean))];
+    if (j.remote && !j.places.length) j.jobStates = ["Remote"];
+  }
+
+  function readHash() {
+    const h = new URLSearchParams(location.hash.slice(1));
+    F.mode = ["companies", "recruiters", "locations"].includes(h.get("mode")) ? h.get("mode") : "companies";
+    F.q = h.get("q") || ""; F.status = h.get("status") || ""; F.sort = h.get("sort") || "recent"; F.sel = h.get("sel") || "";
+    F.states = (h.get("st") || "").split(",").filter(Boolean); F.cities = (h.get("city") || "").split("~").filter(Boolean);
+  }
+  function writeHash() {
+    const h = new URLSearchParams();
+    if (F.mode !== "companies") h.set("mode", F.mode);
+    if (F.q) h.set("q", F.q); if (F.status) h.set("status", F.status); if (F.sort !== "recent") h.set("sort", F.sort);
+    if (F.states.length) h.set("st", F.states.join(",")); if (F.cities.length) h.set("city", F.cities.join("~"));
+    if (F.sel) h.set("sel", F.sel);
+    history.replaceState(null, "", location.pathname + location.search + (h.toString() ? "#" + h : ""));
+  }
+
+  // A job matches when it passes every filter; a state or city filter matches any of the job's places.
+  function matches(j, skip) {
+    if (F.status && j.status !== F.status && !(F.status === "applied" && j.status === "submitted")) return false;  // submitted jobs were applied too
+    if (F.q && !F.q.toLowerCase().split(/\s+/).every(w => j.hay.includes(w))) return false;
+    if (skip !== "place") {
+      if (F.cities.length && !j.places.some(p => F.cities.includes(cityKey(p)))) return false;
+      if (F.states.length && !j.jobStates.some(s => F.states.includes(s))) return false;
+    }
+    return true;
+  }
+
+  // Groups for the left list: companies, recruiters (one per email address) or states.
+  function groups(jobs) {
+    const g = new Map(), add = (key, j, make) => { if (!g.has(key)) g.set(key, {...make(), key, jobs: []}); g.get(key).jobs.push(j); };
+    for (const j of jobs) {
+      if (F.mode === "companies") add(j.vendor, j, () => ({kind: "company", name: (CO[j.vendor] || {}).name || "Unknown vendor"}));
+      else if (F.mode === "recruiters") add("r:" + (j.email || j.recruiter || "?") + "|" + j.vendor, j,
+        () => ({kind: "recruiter", name: j.recruiter || j.email || "Unknown recruiter", email: j.email, vendor: j.vendor}));
+      else for (const s of (j.jobStates.length ? j.jobStates : ["Not given"]))
+        if (!F.states.length || F.states.includes(s)) add("s:" + s, j, () => ({kind: "state", name: s === "Remote" || s === "Not given" ? s : (D.states[s] || s), code: s}));
+    }
+    const list = [...g.values()];
+    for (const x of list) { x.last = x.jobs.reduce((m, j) => j.date > m ? j.date : m, ""); }
+    const by = {recent: (a, b) => b.last.localeCompare(a.last), jobs: (a, b) => b.jobs.length - a.jobs.length || b.last.localeCompare(a.last),
+                az: (a, b) => a.name.localeCompare(b.name)}[F.sort] || ((a, b) => 0);
+    return list.sort(by);
+  }
+  const statesOf = jobs => { const c = {}; jobs.forEach(j => j.jobStates.forEach(s => c[s] = (c[s] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]); };
+  const count = (jobs, s) => jobs.filter(j => j.status === s).length;
+
+  function render() {
+    writeHash();
+    document.querySelectorAll(".vd-tabs button").forEach(b => b.classList.toggle("on", b.dataset.mode === F.mode));
+    document.querySelectorAll("#vdStatus .vd-chip").forEach(b => b.classList.toggle("on", b.dataset.s === F.status));
+    $("vdQ").value = F.q; $("vdSort").value = F.sort;
+    const jobs = D.jobs.filter(j => matches(j));
+    fillPlaceMenus();
+    $("vdPicked").innerHTML = [...F.states.map(s => ["st", s, s === "Remote" ? "Remote" : s]), ...F.cities.map(c => ["city", c, c.split("|")[0] + (c.split("|")[1] ? ", " + c.split("|")[1] : "")])]
+      .map(([k, v, t]) => `<button type="button" class="vd-pick" data-k="${k}" data-v="${esc(v)}" title="Remove this filter">${esc(t)} ✕</button>`).join("");
+    $("vdClear").hidden = !(F.q || F.status || F.states.length || F.cities.length);
+    const vendors = new Set(jobs.map(j => j.vendor)), people = new Set(jobs.map(j => j.email || j.recruiter)), sts = new Set(jobs.flatMap(j => j.jobStates).filter(s => s !== "Remote"));
+    $("vdStats").innerHTML = [[vendors.size, "vendor companies"], [people.size, "recruiters"], [jobs.length, "jobs"],
+      [count(jobs, "applied") + count(jobs, "submitted"), "applied"], [count(jobs, "submitted"), "submitted"], [sts.size, "states"]]
+      .map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("");
+    const list = groups(jobs);
+    if (!list.some(x => x.key === F.sel)) F.sel = list[0] ? list[0].key : "";
+    $("vdList").innerHTML = list.length ? list.slice(0, F.shown).map(row).join("") +
+      (list.length > F.shown ? `<button type="button" class="vd-more">Show ${Math.min(PAGE, list.length - F.shown)} more of ${list.length - F.shown}</button>` : "")
+      : `<div class="vd-none">Nothing matches these filters.</div>`;
+    const cur = list.find(x => x.key === F.sel);
+    $("vdDetail").innerHTML = cur ? detail(cur) : `<div class="empty"><b>No vendors yet</b>Jobs you reply to show up here, grouped by vendor company.</div>`;
+    writeHash();
+  }
+
+  function row(x) {
+    const sts = statesOf(x.jobs), co = CO[x.vendor || x.key] || {};
+    const sub = x.kind === "company" ? `${(co.domains || []).join(", ") || (co.personal ? "personal email" : "no email")} · ${new Set(x.jobs.map(j => j.email || j.recruiter)).size} recruiter${new Set(x.jobs.map(j => j.email || j.recruiter)).size === 1 ? "" : "s"}`
+      : x.kind === "recruiter" ? `${esc(co.name || "")}${x.email ? " · " + x.email : ""}`
+      : (n => `${n} vendor${n === 1 ? "" : "s"}`)(new Set(x.jobs.map(j => j.vendor)).size);
+    const pills = x.kind === "state" ? "" : sts.slice(0, 3).map(([s]) => `<i>${esc(s)}</i>`).join("") + (sts.length > 3 ? `<i>+${sts.length - 3}</i>` : "");
+    const av = x.kind === "state" ? `<span class="vd-av st">${esc(x.code === "Remote" ? "RM" : x.code === "Not given" ? "?" : x.code)}</span>`
+      : `<span class="vd-av ${x.kind === "recruiter" ? "round" : ""}" style="--h:${hue(x.kind === "company" ? x.name : co.name)}">${esc(initials(x.name))}</span>`;
+    return `<button type="button" class="vd-row ${x.key === F.sel ? "on" : ""}" data-key="${esc(x.key)}">${av}
+      <span class="vd-main"><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
+      <span class="vd-side"><b>${x.jobs.length}</b><small>${x.jobs.length === 1 ? "job" : "jobs"} · ${day(x.last)}</small><span class="vd-pills">${pills}</span></span></button>`;
+  }
+
+  function placesBox(jobs) {
+    const st = {};
+    for (const j of jobs) {
+      if (!j.places.length) { const k = j.remote ? "Remote" : "Not given"; (st[k] = st[k] || {n: 0, cities: {}}).n++; continue; }
+      const seenSt = new Set();
+      for (const p of j.places) {
+        const k = p.state || "Not given"; st[k] = st[k] || {n: 0, cities: {}};
+        if (!seenSt.has(k)) { st[k].n++; seenSt.add(k); }
+        if (p.city) st[k].cities[p.city] = (st[k].cities[p.city] || 0) + 1;
+      }
+    }
+    const rows = Object.entries(st).sort((a, b) => b[1].n - a[1].n), max = Math.max(1, ...rows.map(r => r[1].n));
+    return `<div class="vd-h">Where the jobs are</div><div class="vd-geo">` + rows.map(([s, v]) =>
+      `<button type="button" class="vd-geo-row" data-state="${esc(s)}" title="Filter to ${esc(D.states[s] || s)}"><span class="vd-geo-st">${esc(s)}</span>
+       <span class="vd-geo-bar"><i style="width:${Math.round(v.n / max * 100)}%"></i></span><span class="vd-geo-n">${v.n}</span>
+       <span class="vd-geo-c">${esc(Object.keys(v.cities).join(", ") || (D.states[s] ? "City not given" : ""))}</span></button>`).join("") + `</div>`;
+  }
+
+  // One row per job, used under each recruiter.
+  function jobRows(jobs) {
+    return `<table class="vd-t vd-jobs"><tr><th>Date</th><th>Job</th><th>Client</th><th>Location</th><th>Status</th><th>Resume sent</th></tr>` +
+      jobs.map(j => `<tr data-open="${esc(j.id)}" data-status="${j.status}" data-source="${esc(j.source)}" title="Open this job">
+        <td class="nw">${day(j.date)}</td><td><b>${esc(j.title)}</b>${j.rate ? `<small>${esc(j.rate)}</small>` : ""}</td><td>${esc(j.client || "—")}</td>
+        <td>${j.places.length ? j.places.map(p => `<i class="vd-loc">${esc(placeText(p))}</i>`).join("") : `<i class="vd-loc ${j.remote ? "rm" : "none"}">${j.remote ? "Remote" : "Not given"}</i>`}${j.mode && !(j.remote && !j.places.length) ? `<small>${esc(j.mode)}</small>` : ""}</td>
+        <td><span class="vd-st ${j.status}">${ST_LABEL[j.status]}</span></td><td>${esc(j.resume || "—")}</td></tr>`).join("") + `</table>`;
+  }
+  // Recruiter -> their jobs. Each recruiter gets a header (name, email, phone, where their jobs are) and their jobs below.
+  function byRecruiter(jobs) {
+    const g = new Map();
+    for (const j of jobs) { const k = j.email || j.recruiter || "?"; if (!g.has(k)) g.set(k, []); g.get(k).push(j); }
+    return [...g.values()].sort((a, b) => b[0].date.localeCompare(a[0].date)).map(js => {
+      const j0 = js[0], phone = js.map(j => j.phone).find(Boolean), name = js.map(j => j.recruiter).find(Boolean) || j0.email || "Recruiter not known";
+      const sts = statesOf(js).map(([s]) => `<i>${esc(s)}</i>`).join("");
+      return `<div class="vd-rec"><div class="vd-rec-h"><span class="vd-av round sm" style="--h:${hue((CO[j0.vendor] || {}).name)}">${esc(initials(name))}</span>
+        <span class="vd-rec-who"><b>${esc(name)}</b><small>${j0.email ? `<a href="mailto:${esc(j0.email)}">${esc(j0.email)}</a> <button type="button" class="vd-cp" data-copy="${esc(j0.email)}">Copy</button>` : "no email"}${phone ? ` · ${esc(phone)} <button type="button" class="vd-cp" data-copy="${esc(phone)}">Copy</button>` : ""}</small></span>
+        <span class="vd-pills">${sts}</span><span class="vd-rec-n">${js.length} job${js.length === 1 ? "" : "s"}</span></div>${jobRows(js)}</div>`;
+    }).join("");
+  }
+  // Company -> recruiters -> jobs (the Locations view).
+  function byCompany(jobs) {
+    const g = new Map();
+    for (const j of jobs) { if (!g.has(j.vendor)) g.set(j.vendor, []); g.get(j.vendor).push(j); }
+    return [...g.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, js]) => {
+      const c = CO[k] || {}, people = new Set(js.map(j => j.email || j.recruiter)).size;
+      return `<div class="vd-co"><div class="vd-co-h vd-goco" data-key="${esc(k)}" title="Open this vendor company"><span class="vd-av" style="--h:${hue(c.name)}">${esc(initials(c.name))}</span>
+        <span class="vd-rec-who"><b>${esc(c.name || "Unknown vendor")}</b><small>${esc((c.domains || []).join(", "))} · ${people} recruiter${people === 1 ? "" : "s"} · ${js.length} job${js.length === 1 ? "" : "s"}</small></span><span class="vd-open">Open ›</span></div>${byRecruiter(js)}</div>`;
+    }).join("");
+  }
+  const filterNote = (shown, total) => total > shown ? `<span class="vd-filtered">${shown} of ${total} match your filters</span>` : "";
+  const copyBtn = `<button type="button" class="small-btn vd-copyone">Copy for Excel</button>`;
+
+  function tiles(jobs) {
+    const last = jobs.reduce((m, j) => j.date > m ? j.date : m, "");
+    return `<div class="vd-tiles">` + [[jobs.length, "Jobs"], [count(jobs, "applied") + count(jobs, "submitted"), "Applied"], [count(jobs, "submitted"), "Submitted"],
+      [count(jobs, "waiting"), "Waiting"], [day(last), "Last job"]].map(([n, t]) => `<div><b>${n}</b><span>${t}</span></div>`).join("") + `</div>`;
+  }
+
+  function detail(x) {
+    if (x.kind === "company") {
+      const c = CO[x.key] || {};
+      const everyJob = D.jobs.filter(j => j.vendor === x.key);
+      const others = D.companies.filter(o => o.key !== x.key && D.jobs.some(j => j.vendor === o.key)).sort((a, b) => a.name.localeCompare(b.name));
+      return `<div class="vd-card"><div class="vd-head"><span class="vd-av big" style="--h:${hue(c.name)}">${esc(initials(c.name))}</span>
+        <div class="vd-title"><h2>${esc(c.name)}</h2><small>${esc((c.domains || []).join(", ") || (c.personal ? "Personal email address" : "No email address"))}${c.renamed ? ` · found as “${esc(c.auto_name)}”` : ""}</small></div>
+        <button type="button" class="small-btn vd-rename" data-key="${esc(c.key)}" data-name="${esc(c.name)}">Rename</button>
+        <select class="vd-merge" data-key="${esc(c.key)}" title="Same company under another email domain? Merge it into this one"><option value="">Merge another into this…</option>${others.map(o => `<option value="${esc(o.key)}">${esc(o.name)}</option>`).join("")}</select></div>
+        ${c.merged && c.merged.length ? `<div class="vd-mergedlist">Merged in: ${c.merged.map(k => `${esc(k.replace(/^addr:|^name:/, ""))} <button type="button" class="vd-unmerge" data-key="${esc(k)}">Undo</button>`).join(" · ")}</div>` : ""}
+        ${tiles(everyJob)}</div>
+        <div class="vd-card">${placesBox(everyJob)}</div>
+        <div class="vd-card"><div class="vd-h">Recruiters and the jobs you applied for with them <span>${new Set(x.jobs.map(j => j.email || j.recruiter)).size}</span>${filterNote(x.jobs.length, everyJob.length)}${copyBtn}</div>${byRecruiter(x.jobs)}</div>`;
+    }
+    if (x.kind === "recruiter") {
+      const c = CO[x.vendor] || {}, every = D.jobs.filter(j => (j.email || j.recruiter) === (x.email || x.name) && j.vendor === x.vendor);
+      const phone = every.map(j => j.phone).find(Boolean);
+      return `<div class="vd-card"><div class="vd-head"><span class="vd-av big round" style="--h:${hue(c.name)}">${esc(initials(x.name))}</span>
+        <div class="vd-title"><h2>${esc(x.name)}</h2><small>${x.email ? `<a href="mailto:${esc(x.email)}">${esc(x.email)}</a>` : "No email"}${phone ? " · " + esc(phone) : ""} · at <a href="#" class="vd-goco" data-key="${esc(x.vendor)}">${esc(c.name || "?")}</a></small></div>
+        ${x.email ? `<button type="button" class="small-btn vd-cp" data-copy="${esc(x.email)}">Copy email</button>` : ""}</div>${tiles(every)}</div>
+        <div class="vd-card">${placesBox(every)}</div>
+        <div class="vd-card"><div class="vd-h">Jobs you applied for through ${esc(x.name)} <span>${x.jobs.length}</span>${filterNote(x.jobs.length, every.length)}${copyBtn}</div>${jobRows(x.jobs)}</div>`;
+    }
+    // a state: which vendors have jobs there, by city
+    const vend = new Map();
+    for (const j of x.jobs) { const v = vend.get(j.vendor) || {n: 0, cities: new Set()}; v.n++; j.places.filter(p => p.state === x.code && p.city).forEach(p => v.cities.add(p.city)); vend.set(j.vendor, v); }
+    const cities = {}; x.jobs.forEach(j => j.places.filter(p => p.state === x.code && p.city).forEach(p => cities[p.city] = (cities[p.city] || 0) + 1));
+    return `<div class="vd-card"><div class="vd-head"><span class="vd-av big st">${esc(x.code === "Remote" ? "RM" : x.code === "Not given" ? "?" : x.code)}</span>
+      <div class="vd-title"><h2>${esc(x.name)}</h2><small>${x.jobs.length} jobs from ${vend.size} vendor${vend.size === 1 ? "" : "s"}</small></div></div>
+      ${Object.keys(cities).length ? `<div class="vd-citychips">${Object.entries(cities).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<button type="button" class="vd-chip" data-city="${esc(c + "|" + x.code)}">${esc(c)} <b>${n}</b></button>`).join("")}</div>` : ""}</div>
+      <div class="vd-card"><div class="vd-h">Vendor companies here, their recruiters and jobs <span>${vend.size}</span>${copyBtn}</div>${byCompany(x.jobs)}</div>`;
+  }
+
+  // State and City menus list only places that still have jobs once the other filters are applied.
+  function fillPlaceMenus() {
+    const pool = D.jobs.filter(j => matches(j, "place")), st = {}, ci = {};
+    for (const j of pool) {
+      j.jobStates.forEach(s => st[s] = (st[s] || 0) + 1);
+      j.places.forEach(p => { if (p.city && (!F.states.length || F.states.includes(p.state))) ci[cityKey(p)] = (ci[cityKey(p)] || 0) + 1; });
+    }
+    $("vdState").innerHTML = `<option value="">Add a state…</option>` + Object.entries(st).filter(([s]) => !F.states.includes(s))
+      .sort((a, b) => (D.states[a[0]] || a[0]).localeCompare(D.states[b[0]] || b[0]))
+      .map(([s, n]) => `<option value="${esc(s)}">${esc(s === "Remote" ? "Remote" : s + " · " + (D.states[s] || ""))} (${n})</option>`).join("");
+    $("vdCity").innerHTML = `<option value="">Add a city…</option>` + Object.entries(ci).filter(([c]) => !F.cities.includes(c))
+      .sort((a, b) => a[0].localeCompare(b[0])).map(([c, n]) => `<option value="${esc(c)}">${esc(c.replace("|", ", "))} (${n})</option>`).join("");
+  }
+
+  function tsv(jobs) {
+    const head = ["Date", "Vendor Company", "Recruiter", "Email", "Phone", "Job", "Client", "City", "State", "Work mode", "Status", "Resume sent"];
+    const cell = v => asCell(String(v ?? "").replace(/[\t\r\n]+/g, " "));
+    return [head, ...jobs.map(j => [j.date, (CO[j.vendor] || {}).name, j.recruiter, j.email, j.phone, j.title, j.client,
+      j.places.map(p => p.city).filter(Boolean).join(" / "), j.jobStates.join(" / "), j.mode, ST_LABEL[j.status], j.resume])].map(r => r.map(cell).join("\t")).join("\n");
+  }
+  function copy(text, btn) { (window.copyText || ((t) => navigator.clipboard.writeText(t)))(text, btn, "Copied"); }
+  async function post(url, body) {
+    const r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json", "Accept": "application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) { (window.toast || alert)("Couldn't save that. Is the app still running?", true); return false; }
+    return true;
+  }
+
+  // ---------- events ----------
+  document.querySelectorAll(".vd-tabs button").forEach(b => b.onclick = () => { F.mode = b.dataset.mode; F.sel = ""; F.shown = PAGE; render(); });
+  document.querySelectorAll("#vdStatus .vd-chip").forEach(b => b.onclick = () => { F.status = b.dataset.s; F.shown = PAGE; render(); });
+  let qt; $("vdQ").oninput = e => { clearTimeout(qt); qt = setTimeout(() => { F.q = e.target.value.trim(); F.shown = PAGE; render(); }, 120); };
+  $("vdSort").onchange = e => { F.sort = e.target.value; render(); };
+  $("vdState").onchange = e => { if (e.target.value) F.states.push(e.target.value); F.shown = PAGE; render(); };
+  $("vdCity").onchange = e => { if (e.target.value) F.cities.push(e.target.value); F.shown = PAGE; render(); };
+  $("vdClear").onclick = () => { F.q = ""; F.status = ""; F.states = []; F.cities = []; render(); };
+  $("vdCopy").onclick = e => copy(tsv(D.jobs.filter(j => matches(j))), e.currentTarget);
+  $("vdPicked").onclick = e => { const b = e.target.closest(".vd-pick"); if (!b) return;
+    const k = b.dataset.k === "st" ? "states" : "cities"; F[k] = F[k].filter(v => v !== b.dataset.v); render(); };
+  $("vdList").onclick = e => {
+    if (e.target.closest(".vd-more")) { F.shown += PAGE; render(); return; }
+    const r = e.target.closest(".vd-row"); if (!r) return;
+    F.sel = r.dataset.key; render();
+    if (innerWidth < 1000) $("vdDetail").scrollIntoView({behavior: "smooth"});
+  };
+  $("vdDetail").onclick = async e => {
+    const t = e.target;
+    const cp = t.closest(".vd-cp"); if (cp) { copy(cp.dataset.copy, cp); return; }
+    if (t.closest(".vd-copyone")) { const tr = [...t.closest(".vd-card").querySelectorAll("tr[data-open]")].map(r => D.jobs.find(j => j.id === r.dataset.open)); copy(tsv(tr), t.closest("button")); return; }
+    const geo = t.closest(".vd-geo-row"); if (geo) { const s = geo.dataset.state; if (s !== "Not given" && !F.states.includes(s)) F.states.push(s); render(); return; }
+    const city = t.closest("[data-city]"); if (city) { if (!F.cities.includes(city.dataset.city)) F.cities.push(city.dataset.city); render(); return; }
+    const go = t.closest(".vd-goco, .vd-goco-row"); if (go) { e.preventDefault(); F.mode = "companies"; F.sel = go.dataset.key; render(); return; }
+    if (t.closest("a")) return;
+    const ren = t.closest(".vd-rename");
+    if (ren) { const n = prompt("Vendor company name (leave empty to use the name found in the emails):", ren.dataset.name); if (n === null) return;
+      if (await post("/vendors/rename", {key: ren.dataset.key, name: n})) location.reload(); return; }
+    const un = t.closest(".vd-unmerge"); if (un) { if (await post("/vendors/unmerge", {key: un.dataset.key})) location.reload(); return; }
+    const tr = t.closest("tr[data-open]");
+    if (tr) {  // applied and submitted jobs open on Sent, waiting ones where you review them, passed ones on Not applying
+      const id = tr.dataset.open, s = tr.dataset.status;
+      location.href = s === "waiting" ? (tr.dataset.source === "chat" ? "/?view=chat#job-" : "/#job-") + id : s === "not_applying" ? "/?view=skipped" : "/?view=sent#sent-" + id;
+    }
+  };
+  $("vdDetail").onchange = async e => {
+    const m = e.target.closest(".vd-merge"); if (!m || !m.value) return;
+    const from = CO[m.value];
+    if (!confirm(`Show ${from.name} as part of ${CO[m.dataset.key].name}? Their recruiters and jobs move here. You can undo this.`)) { m.value = ""; return; }
+    if (await post("/vendors/merge", {keys: [m.value], into: m.dataset.key})) location.reload();
+  };
+  window.addEventListener("hashchange", () => { readHash(); render(); });
+  readHash(); render();
+})();
+</script>

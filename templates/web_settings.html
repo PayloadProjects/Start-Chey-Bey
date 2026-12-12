@@ -1,0 +1,38 @@
+{# Settings page of the browser version: what .env holds in the Mac app. Saved in your jobs file. #}
+<form method="post" action="/settings" class="card" style="max-width:760px">
+  <h3>Your details</h3>
+  <p class="muted">Used at the end of every reply.</p>
+  <div class="row"><input type="text" name="candidate_name" value="{{ config.candidate_name }}" placeholder="Your name" aria-label="Your name"></div>
+  <div class="row"><input type="text" name="candidate_phone" value="{{ config.candidate_phone }}" placeholder="Your phone" aria-label="Your phone"></div>
+  <div class="row"><input type="text" name="candidate_email" value="{{ config.candidate_email }}" placeholder="Your email" aria-label="Your email"></div>
+
+  <h3 style="margin-top:22px">Test mode</h3>
+  <div class="row"><label><input type="checkbox" name="test_mode" value="1" {{ 'checked' if config.test_mode }}> Replies go only to my test address, never to a recruiter</label></div>
+  <div class="row"><input type="text" inputmode="email" name="test_recipient" value="{{ config.test_recipient }}" placeholder="Test address, e.g. your own email" aria-label="Test address"></div>
+  <div class="row"><label><input type="checkbox" name="send_enabled" value="1" {{ 'checked' if config.send_enabled }}> Approving sends the email (off: it saves a draft in Gmail)</label></div>
+
+  <h3 style="margin-top:22px">Checking Gmail</h3>
+  <div class="row"><label>Look at emails from the last <input type="number" name="days_back" min="1" max="90" value="{{ config.days_back }}" style="width:80px;font:inherit;padding:6px 8px;border:1px solid var(--border-strong);border-radius:7px"> days</label></div>
+  <div class="row"><label><input type="checkbox" name="auto_check" value="1" {{ 'checked' if config.auto_check }}> Check by itself every</label> <input type="number" name="auto_check_seconds" min="30" max="3600" value="{{ config.auto_check_seconds }}" style="width:80px;font:inherit;padding:6px 8px;border:1px solid var(--border-strong);border-radius:7px" aria-label="Seconds between checks"> seconds while this tab is open</div>
+  <div class="row"><button class="primary">Save settings</button></div>
+</form>
+
+<div class="card" style="max-width:760px">
+  <h3>Gmail</h3>
+  <p class="muted">{{ "Signed in as " ~ account ~ "." if account else "Not signed in." }} {% if owner %}This jobs file belongs to <b>{{ owner }}</b>, and no other account can be used with it. Another Gmail account gets its own jobs file, so their jobs never mix.{% else %}The first account you sign in with becomes the owner of this jobs file.{% endif %} Google ends each sign-in after about an hour; the app asks you to reconnect when that happens.</p>
+  <div class="row">
+    <button type="button" onclick="parent.JR.signIn()">{{ "Sign in again" if account else "Sign in to Gmail" }}</button>
+    <button type="button" onclick="parent.JR.otherAccount()">Use another Gmail account</button>
+    {% if account %}<button type="button" onclick="parent.JR.signOut()">Sign out</button>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="max-width:760px">
+  <h3>Your jobs file</h3>
+  <p class="muted">{{ store_info }}</p>
+  <div class="row">
+    <button type="button" onclick="parent.JR.downloadDb()">Save a copy</button>
+    <a class="btn" href="/export.xlsx" download="applications.xlsx">Download as Excel</a>
+    <button type="button" onclick="parent.JR.switchDb()">Use another jobs file</button>
+  </div>
+</div>

@@ -1,6 +1,6 @@
 // Reads a recruiter email: title, client, location, rate, recruiter... No AI.
-// The browser version of app/extract.py. The word lists and patterns come from that file (js/gen/data.js), so a new
-// label added there works here after `python web/build.py`. tests/parity.test.mjs checks both give the same answers.
+// The word lists and patterns are in js/gen/data.js, so a new
+// label added there works here too. tests/mail_test.py checks how emails are read.
 import { FIELD_LABELS, JD_HEADINGS, KEEP_CAPS, COMPANY_ENDINGS, GENERIC_MAILBOXES, NOT_A_NAME, RX } from "./gen/data.js";
 import { capitalize, esc, finditer, match, matchAt, parseaddr, splitlines, strip, test, title as titleCase, words } from "./py.js";
 

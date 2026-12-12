@@ -1,4 +1,4 @@
-// Made by web/build.py from app/templates. Don't edit this file; change the template and build again.
+// Made by tools/build.py from templates/. Don't edit this file; change the template and build again.
 export const T = {};
 T["queue.html"] = (c, R) => { let o = "";
 let v_cur, v_datefilter, v_ranked, v_sub_w, v_titles;

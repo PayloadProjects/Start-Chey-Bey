@@ -1,0 +1,28 @@
+{# Resumes page of the browser version. Resumes stay in your folder: nothing is uploaded, and the jobs file only
+   remembers each one's name, size, fingerprint and skills, so a changed, new or missing file can be pointed out. #}
+<div class="card">
+  <div class="row" style="margin:0;align-items:center">
+    <b>{{ "Folder: " ~ folder.name if folder.name else "No folder picked yet" }}</b>
+    <span class="spacer"></span>
+    {% if folder.name %}<button type="button" onclick="parent.JR.rescan()">Check the folder again</button>{% endif %}
+    <button type="button" class="{{ 'primary' if not folder.name }}" onclick="parent.JR.pickResumes()">{{ "Pick another folder" if folder.name else "Pick your resumes folder" }}</button>
+  </div>
+  <p class="muted">Keep your resumes as Word files (.docx) in one folder on your computer. They are read in this tab each time you open the app, and they never leave your computer except as the attachment of a reply you approve. For every job, the app checks each resume against the job's skills, picks the best match and tells you what's missing. To add, change or remove a resume, do it in the folder, then click <b>Check the folder again</b>.</p>
+  {% if folder.ignored %}<p class="muted">Left out: {% for x in folder.ignored %}{{ x.file }} ({{ x.why }}){{ "; " if not loop.last }}{% endfor %}.</p>{% endif %}
+</div>
+{% if resume_rows %}
+<table>
+  <tr><th>Name</th><th>File</th><th>Status</th><th></th></tr>
+  {% for r in resume_rows %}
+  <tr>
+    <td>{% if r.status == "missing" %}{{ r.name }}{% else %}<form method="post" action="/resumes/{{ r.id|urlencode }}/rename" class="row" style="margin:0">
+      <input type="text" name="name" value="{{ r.name }}" required style="max-width:300px"><button>Rename</button></form>{% endif %}</td>
+    <td>{{ r.id }}</td>
+    <td>{% if r.status == "missing" %}<span class="pill warn">not in the folder</span>{% elif r.status == "changed" %}<span class="pill good">updated</span>{% elif r.status == "new" %}<span class="pill good">new</span>{% else %}<span class="muted">ready</span>{% endif %}</td>
+    <td style="white-space:nowrap">{% if r.status == "missing" %}<form method="post" action="/resumes/{{ r.id|urlencode }}/forget" style="display:inline"><button title="Take it off this list">Forget</button></form>{% else %}<a class="resume-link" data-id="{{ r.id }}" data-name="{{ r.name }}">View</a>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<div class="empty"><b>No resumes yet</b>Pick the folder that holds your Word resumes.</div>
+{% endif %}

@@ -1,0 +1,290 @@
+[
+ {
+  "message": {
+   "id": "0",
+   "threadId": "t",
+   "internalDate": "0",
+   "payload": {
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+     {
+      "name": "From",
+      "value": "=?UTF-8?B?UHJpeWEgUsOhbw==?= <priya@vendor.com>"
+     },
+     {
+      "name": "To",
+      "value": "me@example.com"
+     },
+     {
+      "name": "Subject",
+      "value": "=?utf-8?Q?Java_Developer_=E2=80=93_Dallas,?=\n =?utf-8?Q?_TX?="
+     },
+     {
+      "name": "Date",
+      "value": "Tue, 8 Dec 2026 10:00:00 -0600"
+     },
+     {
+      "name": "Message-ID",
+      "value": "<a1@vendor.com>"
+     },
+     {
+      "name": "References",
+      "value": "<r1@x>\n <r2@x>"
+     },
+     {
+      "name": "Content-Type",
+      "value": "text/plain; charset=\"windows-1252\""
+     },
+     {
+      "name": "Content-Transfer-Encoding",
+      "value": "quoted-printable"
+     }
+    ],
+    "body": {
+     "data": "UmF0ZSCWICQ2MCBjYWbpCg"
+    }
+   }
+  },
+  "want": {
+   "id": "d0f51a42c07672ad",
+   "from": "Priya Ráo <priya@vendor.com>",
+   "reply_to": "",
+   "subject": "Java Developer – Dallas, TX",
+   "date": "Tue, 8 Dec 2026 10:00:00 -0600",
+   "message_id_header": "<a1@vendor.com>",
+   "references": "<r1@x> <r2@x>",
+   "body": "Rate – $60 café\n"
+  }
+ },
+ {
+  "message": {
+   "id": "1",
+   "threadId": "t",
+   "internalDate": "0",
+   "payload": {
+    "mimeType": "text/html",
+    "filename": "",
+    "headers": [
+     {
+      "name": "From",
+      "value": "=?UTF-8?B?UHJpeWEgUsOhbw==?= <priya@vendor.com>"
+     },
+     {
+      "name": "To",
+      "value": "me@example.com"
+     },
+     {
+      "name": "Subject",
+      "value": "=?utf-8?Q?Java_Developer_=E2=80=93_Dallas,?=\n =?utf-8?Q?_TX?="
+     },
+     {
+      "name": "Date",
+      "value": "Tue, 8 Dec 2026 10:00:00 -0600"
+     },
+     {
+      "name": "Message-ID",
+      "value": "<a1@vendor.com>"
+     },
+     {
+      "name": "References",
+      "value": "<r1@x>\n <r2@x>"
+     },
+     {
+      "name": "Content-Type",
+      "value": "text/html; charset=utf-8"
+     }
+    ],
+    "body": {
+     "data": "PGh0bWw-PHN0eWxlPnB7Y29sb3I6cmVkfTwvc3R5bGU-PGJvZHk-PHA-SGkmbmJzcDtTYW0gJmFtcDsgY288L3A-PHRhYmxlPjx0cj48dGQ-Sm9iIFRpdGxlPC90ZD48dGQ-SmF2YSAmbHQ7RGV2Jmd0OzwvdGQ-PC90cj48L3RhYmxlPjxici8-T25lPGRpdj5Ud288L2Rpdj4KCgo8dWw-PGxpPkphdmE8L2xpPjxsaT5BV1M8L2xpPjwvdWw-PHNjcmlwdD54KCk8L3NjcmlwdD48L2JvZHk-PC9odG1sPg"
+    }
+   }
+  },
+  "want": {
+   "id": "d0f51a42c07672ad",
+   "from": "Priya Ráo <priya@vendor.com>",
+   "reply_to": "",
+   "subject": "Java Developer – Dallas, TX",
+   "date": "Tue, 8 Dec 2026 10:00:00 -0600",
+   "message_id_header": "<a1@vendor.com>",
+   "references": "<r1@x> <r2@x>",
+   "body": "Hi Sam & co\nJob Title\tJava <Dev>\n\nOneTwo\n\nJava\nAWS\n"
+  }
+ },
+ {
+  "message": {
+   "id": "2",
+   "threadId": "t",
+   "internalDate": "0",
+   "payload": {
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+     {
+      "name": "From",
+      "value": "=?UTF-8?B?UHJpeWEgUsOhbw==?= <priya@vendor.com>"
+     },
+     {
+      "name": "To",
+      "value": "me@example.com"
+     },
+     {
+      "name": "Subject",
+      "value": "=?utf-8?Q?Java_Developer_=E2=80=93_Dallas,?=\n =?utf-8?Q?_TX?="
+     },
+     {
+      "name": "Date",
+      "value": "Tue, 8 Dec 2026 10:00:00 -0600"
+     },
+     {
+      "name": "Reply-To",
+      "value": "Bob <bob@x.com>"
+     },
+     {
+      "name": "References",
+      "value": "<r1@x>\n <r2@x>"
+     }
+    ],
+    "body": {
+     "data": "cGxhaW4gYm9keQo"
+    }
+   }
+  },
+  "want": {
+   "id": "679998a5c71b813b",
+   "from": "Priya Ráo <priya@vendor.com>",
+   "reply_to": "Bob <bob@x.com>",
+   "subject": "Java Developer – Dallas, TX",
+   "date": "Tue, 8 Dec 2026 10:00:00 -0600",
+   "message_id_header": "",
+   "references": "<r1@x> <r2@x>",
+   "body": "plain body\n"
+  }
+ },
+ {
+  "message": {
+   "id": "3",
+   "threadId": "t",
+   "internalDate": "0",
+   "payload": {
+    "mimeType": "multipart/mixed",
+    "filename": "",
+    "headers": [
+     {
+      "name": "From",
+      "value": "a@b.com"
+     },
+     {
+      "name": "Subject",
+      "value": "Two versions"
+     },
+     {
+      "name": "Date",
+      "value": "Tue, 08 Dec 2026 10:00:00 -0600"
+     },
+     {
+      "name": "Message-ID",
+      "value": "<a2@b.com>"
+     },
+     {
+      "name": "MIME-Version",
+      "value": "1.0"
+     },
+     {
+      "name": "Content-Type",
+      "value": "multipart/mixed; boundary=\"===============8212076234599054986==\""
+     }
+    ],
+    "body": {},
+    "parts": [
+     {
+      "mimeType": "multipart/alternative",
+      "filename": "",
+      "headers": [
+       {
+        "name": "Content-Type",
+        "value": "multipart/alternative;\n boundary=\"===============6740731441279348109==\""
+       }
+      ],
+      "body": {},
+      "parts": [
+       {
+        "mimeType": "text/plain",
+        "filename": "",
+        "headers": [
+         {
+          "name": "Content-Type",
+          "value": "text/plain; charset=\"utf-8\""
+         },
+         {
+          "name": "Content-Transfer-Encoding",
+          "value": "8bit"
+         }
+        ],
+        "body": {
+         "data": "VGhlIHBsYWluIG9uZSDinJMK"
+        }
+       },
+       {
+        "mimeType": "text/html",
+        "filename": "",
+        "headers": [
+         {
+          "name": "Content-Type",
+          "value": "text/html; charset=\"utf-8\""
+         },
+         {
+          "name": "Content-Transfer-Encoding",
+          "value": "quoted-printable"
+         },
+         {
+          "name": "MIME-Version",
+          "value": "1.0"
+         }
+        ],
+        "body": {
+         "data": "PGh0bWw-PHN0eWxlPnB7Y29sb3I6cmVkfTwvc3R5bGU-PGJvZHk-PHA-SGkmbmJzcDtTYW0gJmFtcDsgY288L3A-PHRhYmxlPjx0cj48dGQ-Sm9iIFRpdGxlPC90ZD48dGQ-SmF2YSAmbHQ7RGV2Jmd0OzwvdGQ-PC90cj48L3RhYmxlPjxici8-T25lPGRpdj5Ud288L2Rpdj4KCgo8dWw-PGxpPkphdmE8L2xpPjxsaT5BV1M8L2xpPjwvdWw-PHNjcmlwdD54KCk8L3NjcmlwdD48L2JvZHk-PC9odG1sPgo"
+        }
+       }
+      ]
+     },
+     {
+      "mimeType": "text/plain",
+      "filename": "jd.txt",
+      "headers": [
+       {
+        "name": "Content-Type",
+        "value": "text/plain"
+       },
+       {
+        "name": "Content-Transfer-Encoding",
+        "value": "base64"
+       },
+       {
+        "name": "Content-Disposition",
+        "value": "attachment; filename=\"jd.txt\""
+       },
+       {
+        "name": "MIME-Version",
+        "value": "1.0"
+       }
+      ],
+      "body": {
+       "data": "bm90ZXM"
+      }
+     }
+    ]
+   }
+  },
+  "want": {
+   "id": "1cdb652f96d132db",
+   "from": "a@b.com",
+   "reply_to": "",
+   "subject": "Two versions",
+   "date": "Tue, 08 Dec 2026 10:00:00 -0600",
+   "message_id_header": "<a2@b.com>",
+   "references": "",
+   "body": "The plain one ✓\n"
+  }
+ }
+]
