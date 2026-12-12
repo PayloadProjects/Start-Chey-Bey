@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Get the Chrome extension · Start-Chey-Bey</title>
+<link rel="stylesheet" href="static/app.css">
+<style>
+  main { max-width: 680px; margin: 0 auto; padding: 36px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 8px; } h2 { font-size: 16px; margin: 0 0 8px; }
+  ol, ul { margin: 0; padding-left: 22px; } li { margin: 8px 0; }
+  .btn { margin: 14px 0 18px; }
+  code, kbd { font: 600 12px ui-monospace, Menlo, Consolas, monospace; padding: 2px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); }
+  code { user-select: all; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="./">← Start-Chey-Bey</a></p>
+  <h1>Add jobs from Google Chat with one shortcut</h1>
+  <p>Select a job description in Google Chat, press the shortcut, and it opens in Start-Chey-Bey with your best resume and a reply ready to check. The extension is free and works in Chrome and Edge on a computer.</p>
+  <a class="btn primary" href="start-chey-bey-extension.zip" download>Download the extension</a>
+
+  <div class="card">
+    <h2>Set it up (once, about 2 minutes)</h2>
+    <ol>
+      <li><b>Unzip the download.</b> On a Mac, double-click it. On Windows, right-click it and choose Extract All. You get a folder named <b>start-chey-bey-extension</b>.</li>
+      <li><b>Move that folder somewhere it can stay</b>, like Documents. Chrome runs the extension from there, so it stops working if you delete or move the folder.</li>
+      <li><b>Open Chrome's extensions page.</b> Copy <code>chrome://extensions</code> into the address bar and press Enter. In Edge it's <code>edge://extensions</code>.</li>
+      <li><b>Turn on Developer mode</b>, the switch at the top right (on the left in Edge). Chrome needs it for any extension that doesn't come from its store.</li>
+      <li><b>Click Load unpacked</b> and pick the <b>start-chey-bey-extension</b> folder.</li>
+      <li><b>Reload Google Chat</b> if it was already open.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>Use it</h2>
+    <ol>
+      <li>Keep Start-Chey-Bey open in a tab, with your jobs file open.</li>
+      <li>In Google Chat, select the whole job description.</li>
+      <li>Press <kbd>Control</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> on a Mac, or <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> on Windows. You can also right-click the selected text and choose <b>Send to Start-Chey-Bey</b>.</li>
+    </ol>
+    <p>A new job opens in Start-Chey-Bey. If you already have that job, you stay in Chat and a note says so. If Start-Chey-Bey isn't open, the extension opens it, and the job is added as soon as your jobs file is open. A waiting job is forgotten if you close Chrome first.</p>
+  </div>
+
+  <div class="card">
+    <h2>If the shortcut does nothing</h2>
+    <ul>
+      <li>Another extension may already use those keys. Copy <code>chrome://extensions/shortcuts</code> into the address bar, find <b>Send to Start-Chey-Bey</b>, click the pencil and press the keys you want.</li>
+      <li>Reload the Google Chat tab and the Start-Chey-Bey tab, then try again.</li>
+      <li>Chrome may ask at startup about extensions in Developer mode. Keep this one turned on.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>What it can see</h2>
+    <p>It reads the text you selected, and the name of the person who posted it, only when you use it. Both go straight to your own Start-Chey-Bey tab, and nothing is sent over the internet. It can only add a job. It can't send a reply or change your settings.</p>
+    <p>It doesn't update itself. For a new version, download it again, replace the files in the folder, and click the round arrow on its card on the extensions page.</p>
+  </div>
+</main>
+</body>
+</html>

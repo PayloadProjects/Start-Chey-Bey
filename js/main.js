@@ -272,7 +272,21 @@ window.JR = {
   },
   downloadDb: JRdownload,
   switchDb: () => leaveFor(),
+  /** A job from the Chrome extension (extension/background.js), for the jobs file that is open. The extension calls this itself, so there
+      is no message to listen for and another website has no way in. It can only add a job: never reply, or change a setting. */
+  async fromChat({ text, by, waited }) {
+    if (DEMO || S.elsewhere) return { type: "elsewhere" };
+    if (!S.routes || S.leaving || S.saver.stopped) { $("start-job").hidden = false; return { type: "waiting" }; }
+    const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || "") }, true)).body);
+    if (!ok) { if (waited) note(error, true); return { type: "refused", info: error }; }
+    const page = frame.contentWindow;
+    if (page.jrShow) page.jrShow({ type: "added", id, title, info });
+    else frame.src = `${APP.href}/?${new URLSearchParams({ info, view: "chat" })}#job-${id}`;  // the app's first page is still loading
+    return { type: "added", info };
+  },
 };
+/** Tells the extension, if it's installed, to hand over the jobs that wait for this page (extension/site.js). */
+const askForJobs = () => dispatchEvent(new Event("jr-ready"));
 
 // ---------- Start ----------
 let ready = null;  // the jobs file picked on the start screen: {store, db, file, name}
@@ -310,6 +324,7 @@ async function begin() {
   if (ready.fresh) S.app.changed();
   if (ready.picked) S.saver.now().then(() => keep({ picked: false }), () => {});  // once test mode is saved as on
   strip(); setInterval(strip, 30000);
+  askForJobs();
 }
 function fail(e) { if (e?.name === "AbortError") return; $("start-error").textContent = e.message || e; $("start-error").hidden = false; }
 const act = fn => async arg => { $("start-error").hidden = true; try { await fn(arg); } catch (e) { fail(e); } };
@@ -408,8 +423,12 @@ $("start-body").addEventListener("click", e => { const b = e.target.closest("[da
 async function init() {
   if (window.top !== window.self) throw new Error("Start-Chey-Bey can't be used inside another website's page. Open it in its own tab.");
   if (!navigator.serviceWorker || !window.isSecureContext) throw new Error("This browser window can't run Start-Chey-Bey. Use Chrome or Edge, in a normal window (not private), at an https address or localhost.");
-  if (!DEMO && !await new Promise(ok => navigator.locks.request("job-replies", { ifAvailable: true }, lock => { ok(!!lock); return lock ? new Promise(() => {}) : null; })))
+  // One open tab at a time, the demo too: sw.js asks every open tab, so a second one would answer and change things for the first
+  if (!await new Promise(ok => navigator.locks.request("job-replies", { ifAvailable: true }, lock => { ok(!!lock); return lock ? new Promise(() => {}) : null; }))) {
+    S.elsewhere = true;
     throw new Error("Start-Chey-Bey is already open in another tab. Use that one, or close it and reload this page.");
+  }
+  askForJobs();  // none can be added yet, but the start screen then says that one waits
   await navigator.serviceWorker.register("sw.js", { scope: "./app/" });
   const reg = await navigator.serviceWorker.getRegistration("./app/"), worker = reg.active || reg.waiting || reg.installing;
   if (worker.state !== "activated") await new Promise(ok => worker.addEventListener("statechange", () => worker.state === "activated" && ok()));

@@ -69,6 +69,22 @@ Each Gmail account has its own jobs file, so two accounts' jobs, replies, notes 
 
 Two accounts that were mixed in one file before December 2026 can't be told apart by the app: jobs didn't record the account they came from.
 
+## The Chrome extension
+
+`extension/` adds the job you selected in Google Chat to the open jobs file. People download it from `extension.html` and load it themselves; it isn't in
+the Chrome Web Store. It calls `JR.fromChat` in `js/main.js` inside the open tab, so the page listens for no messages and `sw.js` still turns other
+websites away. A job that comes while no jobs file is open waits in the browser's memory until one is.
+
+After changing it, raise `version` in `extension/manifest.json` and make the download again:
+
+```bash
+(cd extension && zip -X -q ../start-chey-bey-extension.zip manifest.json background.js site.js)
+```
+
+```bash
+node tests/extension_test.mjs
+```
+
 ## How it works
 
 ```
