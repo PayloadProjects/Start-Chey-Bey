@@ -96,14 +96,16 @@ auth.address = ABC; during = () => {};
 await checker.check(true); checker.stop();
 assert.equal(mine.byStatus("pending_review").length, 2, "its own account still works");
 
-// A save that was waiting when the page moves to another file is never written.
+// After the page starts moving to another account, nothing more is written: not the jobs, not the backup.
 globalThis.window = {};
 const { Saver } = await import("../js/store.js"), wrote = [];
-let answerNow;
-const saver = new Saver({ changedOutside: async () => true, write: async t => { wrote.push(t); } }, { a: 1 }, { onConflict: () => new Promise(ok => { answerNow = ok; }) });
-saver.dirty = true;
-const saving = saver.now();
+let finish;
+const saver = new Saver({ save: () => new Promise(ok => { finish = () => ok(["list:notes"]); }) }, newDb(), { folder: { write: async () => { wrote.push("backup"); } } });
+saver.changed();
+const saving = saver.now(), copying = saver.backup();
 await new Promise(r => setTimeout(r, 5));
-saver.stopped = true; answerNow(true); await saving; saver.dirty = true; await saver.now();
-assert.equal(wrote.length, 0);
+saver.stopped = true; finish(); await saving; saver.store.save = async () => { wrote.push("jobs"); return []; };
+saver.changed(); await saver.now(); await copying; await saver.backup();
+assert.deepEqual(wrote, []);
 console.log("The security checks pass.");
+process.exit(0);

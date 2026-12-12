@@ -1,10 +1,12 @@
-// The page that stays open. It holds the jobs file, the resumes folder and the Gmail sign-in, and answers the app's
+// The page that stays open. It holds the jobs, the resumes folder and the Gmail sign-in, and answers the app's
 // pages (shown in the frame) through the service worker, the way app/web.py answers them on the Mac.
 import { CLIENT_ID } from "../config.js";
 import { Auth, Checker, Gmail } from "./gmail.js";
-import { Pipeline, hasData, newDb, readDb, sameAccount } from "./pipeline.js";
+import { Pipeline, checkDb, hasData, newDb, readDb, sameAccount } from "./pipeline.js";
+import { Backup, ChangedOutside, NotAllowed, WrongFolder } from "./backup.js";
 import { Routes } from "./routes.js";
 import { xlsx } from "./docx.js";
+import { hex } from "./py.js";
 import * as st from "./store.js";
 import { Folder } from "./folder.js";
 import * as ts from "./techstack.js";
@@ -34,7 +36,7 @@ const choose = (title, text, answers, closed) => asking = asking.catch(() => {})
 }));
 
 // ---------- The bar on top ----------
-const says = { save: "", gmail: "", folder: "", progress: "", note: "" };  // most urgent first
+const says = { save: "", gmail: "", backup: "", folder: "", progress: "", note: "", remind: "" };  // most urgent first
 let noteBad = false;
 function strip() {
   if (!S.app) return;
@@ -45,18 +47,19 @@ function strip() {
   const kind = Object.keys(says).find(k => says[k]), go = $("strip-go");
   $("strip").hidden = !kind;
   if (!kind) return;
-  $("strip").className = kind === "save" || (kind === "note" && noteBad) ? "bad" : "";
-  $("strip-text").textContent = kind === "save" ? "Couldn't save your jobs file: " + says.save : says[kind];
-  const act = { gmail: CLIENT_ID && [auth.address ? (auth.ok ? "Stay signed in" : "Reconnect Gmail") : "Sign in to Gmail", () => signIn()], folder: ["Allow the folder", allowFolder], save: ["Save a copy", JRdownload] }[kind];
+  $("strip").className = ["save", "backup"].includes(kind) || (kind === "note" && noteBad) ? "bad" : "";
+  $("strip-text").textContent = kind === "save" ? "Couldn't save your jobs: " + says.save : says[kind];
+  const act = { gmail: CLIENT_ID && [auth.address ? (auth.ok ? "Stay signed in" : "Reconnect Gmail") : "Sign in to Gmail", () => signIn()], folder: ["Allow the folder", allowFolder], save: ["Save a copy", JRdownload],
+    backup: S.blocked ? ["Allow the backup folder", allowBackup] : ["Pick a backup folder", pickBackup], remind: ["Pick a backup folder", pickBackup] }[kind];
   go.hidden = !act;
   if (act) { go.textContent = act[0]; go.onclick = act[1]; }
-  $("strip-x").hidden = kind !== "note";
+  $("strip-x").hidden = !["note", "remind"].includes(kind);
 }
 const note = (text, bad = false) => { says.note = text; noteBad = bad; strip(); };
-$("strip-x").onclick = () => note("");
+$("strip-x").onclick = () => { if (!says.note) says.remind = ""; note(""); };  // the reminder comes back the next time the app is opened
 
-// ---------- Gmail: one account for each jobs file ----------
-/** other: show Google's list of accounts, instead of asking for the one this file belongs to. */
+// ---------- Gmail: each account has its own jobs ----------
+/** other: show Google's list of accounts, instead of asking for the one these jobs belong to. */
 async function signIn(other = false) {
   if (S.signingIn || S.leaving) return;
   S.signingIn = true;
@@ -75,25 +78,25 @@ async function signIn(other = false) {
   } catch (e) { if (e.name !== "AbortError") note(e.message, true); }
   finally { S.signingIn = false; if (again) signIn(true); }
 }
-/** True when the open jobs file is this account's, or had no owner and is now locked to it. If not, offers the ways on; the two never mix. */
+/** True when the open jobs are this account's, or had no owner and is now locked to it. If not, offers the ways on; the two never mix. */
 async function belongs(address) {
   const owner = S.app.owner, has = hasData(S.app.db);
   if (sameAccount(owner, address)) return true;
   const known = (await st.files()).find(x => sameAccount(x.address, address));
   if (!owner && !has && !known) return lock(address);
-  const theirs = known ? [["known", `Open ${address}'s jobs file`]] : [["new", `Start a new jobs file for ${address}`], ["open", `Open a jobs file ${address} already has`]];
+  const theirs = known ? [["known", `Open ${address}'s jobs`]] : [["new", `Start new jobs for ${address}`], ...(st.canUseFiles ? [["folder", `Open ${address}'s backup folder`]] : []), ["open", `Open a jobs file ${address} saved`]];
   const answer = owner
-    ? await choose(`This jobs file belongs to ${owner}`, `You signed in as ${address}. Each Gmail account has its own jobs file, so their jobs, replies and settings never mix.\n\nNothing was read from ${address}, and nothing in this file changed.`,
+    ? await choose(`These jobs belong to ${owner}`, `You signed in as ${address}. Each Gmail account has its own jobs, so their jobs, replies and settings never mix.\n\nNothing was read from ${address}, and nothing here changed.`,
       [...theirs, ["back", `Sign in as ${owner} instead`], ["stay", auth.ok ? `Stay with ${owner}` : "Stay signed out"]], "stay")
-    : has ? await choose("Whose jobs are in this file?", `It already has jobs or notes, but doesn't say which Gmail account they belong to. You signed in as ${address}.\n\nOnly say yes if they are all from ${address}. The file is then locked to that account, and this can't be changed later.`,
+    : has ? await choose("Whose jobs are these?", `There are jobs or notes here already, but they don't say which Gmail account they belong to. You signed in as ${address}.\n\nOnly say yes if they are all from ${address}. They are then locked to that account, and this can't be changed later.`,
       [["stay", "I'm not sure, leave it as it is"], ["lock", `Yes, they are ${address}'s`], ...theirs], "stay")
-    : await choose(`${address} already has a jobs file`, "The file open now is new and empty. Open the one with your jobs, or use this new one from now on.", [...theirs, ["lock", "Use this new file"], ["stay", "Stay signed out"]], "stay");
+    : await choose(`${address} already has jobs here`, "What is open now is new and empty. Open the jobs you have, or use this new start from now on.", [...theirs, ["lock", "Use this new one"], ["stay", "Stay signed out"]], "stay");
   if (answer === "lock") return lock(address);
   if (answer === "back") return "again";
   if (answer === "known") await leaveFor(known.file);
   else if (answer === "new") await startFor(address);
-  else if (answer === "open") await openFor(address);
-  else note(owner ? `${address} was not connected. This jobs file stays with ${owner}.` : `${address} was not connected, and this jobs file wasn't changed.`);
+  else if (answer === "open" || answer === "folder") await openFor(address, answer === "folder");
+  else note(owner ? `${address} was not connected. These jobs stay with ${owner}.` : `${address} was not connected, and nothing here changed.`);
   return false;
 }
 function lock(address) {
@@ -101,10 +104,10 @@ function lock(address) {
   keep({ address });
   return true;
 }
-/** What the list of jobs files remembers about the open one. */
+/** What the list of accounts remembers about the open one. */
 const keep = values => DEMO ? null : st.keep(S.file, values).catch(e => console.error(e));
 
-// Going to another jobs file always loads the page again, so a Gmail check, a save or a reply still running here can't reach the new file.
+// Going to another account's jobs always loads the page again, so a Gmail check, a save or a reply still running here can't reach the new ones.
 const replying = () => S.busy || frame.contentDocument?.querySelector("#undo.on");
 async function leaveFor(file) {
   if (DEMO) return location.assign(location.pathname);
@@ -112,7 +115,8 @@ async function leaveFor(file) {
   if (replying()) return wait();
   S.checker.stop();
   await S.saver.now().catch(() => {});
-  if ((S.saver.dirty || S.saver.stopped) && await choose("Your last changes aren't saved", "The jobs file couldn't be written. If you leave now, those changes are lost.", [["leave", "Leave without saving"], ["stay", "Stay here"]], "stay") !== "leave") return S.checker.schedule();
+  if ((S.saver.dirty || S.saver.stopped) && await choose("Your last changes aren't saved", "The browser couldn't save them. If you leave now, those changes are lost.", [["leave", "Leave without saving"], ["stay", "Stay here"]], "stay") !== "leave") return S.checker.schedule();
+  await S.saver.backup();
   if (replying()) { S.checker.schedule(); return wait(); }
   S.leaving = S.saver.stopped = true;  // from here on nothing more is answered or saved by this page
   auth.drop();
@@ -123,21 +127,71 @@ async function leaveFor(file) {
 async function startFor(address) {
   await leaveFor((await newFile(address)).file);
 }
-async function openFor(address) {
-  const r = await pickFile();
+async function openFor(address, folder) {
+  const r = await (folder ? pickFolderBackup() : pickFile());
   if (!r) return;
-  const owner = r.db.settings.gmail_address;
-  if (owner && !sameAccount(owner, address)) return note(`That jobs file belongs to ${owner}, not to ${address}, so it wasn't opened.`, true);
-  startSafe(r);
-  if (typeof r.file === "string") await r.store.write(JSON.stringify(r.db));
-  await st.keep(r.file, { address: owner, name: r.name, picked: true });
-  await leaveFor(r.file);
+  const owner = r.db ? r.db.settings.gmail_address : r.known.address;
+  if (owner && !sameAccount(owner, address)) return note(`Those jobs belong to ${owner}, not to ${address}, so they weren't opened.`, true);
+  await leaveFor((await bringIn(r)).file);
 }
+
+// ---------- The backup folder (see backup.js) ----------
+/** What to say after each backup, and what to do when it couldn't be made. The jobs themselves are safe in the browser either way. */
+async function backedUp(e) {
+  S.blocked = e instanceof NotAllowed;
+  if (e instanceof ChangedOutside) {
+    const answer = await choose("Your backup folder was changed outside this browser", `Maybe by another computer, or an older copy was put back. It was saved ${String(e.index.saved || "").slice(0, 16).replace("T", " at ")} (UTC). Which jobs do you want to keep?`,
+      [["mine", "Keep this browser's jobs and replace the backup"], ["load", "Load the jobs from the backup folder (the jobs in this browser are replaced)"], ["wait", "Decide later, and leave both as they are"]], "wait");
+    if (answer === "mine") { S.saver.folder.replace = true; S.saver.backup(); return; }
+    if (answer === "load") { try { return await loadBackup(); } catch (err) { e = err; } }
+    else e = new Error("the folder was changed outside this browser, so it's left alone until you reload the page.");
+    S.saver.folder = null;
+  }
+  if (e instanceof WrongFolder) S.saver.folder = null;  // never written to again
+  says.backup = !e ? "" : S.blocked ? e.message : e instanceof WrongFolder ? e.message : `Your jobs are saved in this browser, but the backup folder isn't up to date: ${e.name === "NotFoundError" ? "it was moved or deleted." : e.message || e}`;
+  strip();
+}
+/** Takes over what the backup folder holds, after you said so. */
+async function loadBackup() {
+  const { db, state, bad } = await S.saver.folder.read(), mine = S.app.settings;
+  if (bad.length) throw new Error(`${bad.join(", ")} in the backup folder is missing or damaged, so this browser's jobs were kept.`);
+  if (!sameAccount(db.settings.gmail_address, mine.gmail_address) && (db.settings.gmail_address || mine.gmail_address)) throw new WrongFolder(`That backup folder holds ${db.settings.gmail_address || "nobody"}'s jobs, so it wasn't loaded.`);
+  if (S.busy) throw new Error("a reply is still on its way to Gmail. Reload the page in a moment.");
+  // a folder can be changed by anyone who can reach it, so it can't turn off what keeps replies from going out
+  if (mine.test_mode) Object.assign(db.settings, { test_mode: true, test_recipient: mine.test_recipient });
+  if (!mine.send_enabled) db.settings.send_enabled = false;
+  S.checker.stop();
+  S.leaving = S.saver.stopped = true;
+  while (S.saver.running) await S.saver.running.catch(() => {});
+  await S.store.fill(db, state);
+  location.reload();
+}
+/** An empty folder you pick, for a new backup. Must come from a click. own: the backup there may be this one. */
+async function emptyFolder(own) {
+  const dir = await showDirectoryPicker({ id: "backup", mode: "readwrite" }), folder = new Backup(dir), names = await folder.names();
+  if (!names.length) return dir;
+  const index = names.includes("index.json") ? await folder.index().catch(() => null) : null;
+  if (index && own?.mine(index)) return dir;  // the same folder, moved
+  throw new Error(index ? `That folder already holds ${index.account || "another"}${index.account ? "'s" : ""} backup, so it was kept as it is. Make a new, empty folder and pick that.` : "That folder has other files in it. Make a new, empty folder for the backup, so nothing gets mixed up.");
+}
+async function pickBackup() {
+  if (DEMO) return;
+  try {
+    const { state, next } = await S.store.marks(), own = new Backup(null, S.store, state, next), dir = await emptyFolder(own);
+    while (S.saver.copying) await S.saver.copying;
+    S.saver.folder = new Backup(dir, S.store, own.state, own.next);
+    await keep({ backup: dir });
+    says.remind = says.backup = "";
+    if (await S.saver.backup()) note(`Backup made in ${dir.name}. It's kept up to date every few minutes while the app is open.`);
+    reloadIf("settings");
+  } catch (e) { if (e.name !== "AbortError") note(e.message, true); }
+}
+async function allowBackup() { if (await st.allowed(S.saver.folder.dir, "readwrite", true)) { says.backup = ""; S.saver.backup(); } }
 
 // ---------- Resumes ----------
 async function useFolder(source) {
   S.folder = new Folder(source);
-  if (!Array.isArray(source)) await keep({ folder: source });  // each jobs file has its own resumes folder
+  if (!Array.isArray(source)) await keep({ folder: source });  // each account has its own resumes folder
   await scan();
 }
 async function scan() {
@@ -171,7 +225,7 @@ const host = {
   async deliver(message, send) { S.busy++; try { await S.gmail.deliver(message, send); } finally { S.busy--; } },
   async saveNow() { await S.saver.now().catch(() => {}); },  // a failed save is shown on top and tried again
   settingsChanged() { S.checker.schedule(); strip(); },
-  pageInfo: () => ({ folder: { name: S.folder?.name || "", ignored: S.folder?.ignored || [] }, resume_rows: S.folder ? S.folder.rows : [], account: auth.address, owner: S.app.owner, store_info: S.store.about }),
+  pageInfo: () => ({ folder: { name: S.folder?.name || "", ignored: S.folder?.ignored || [] }, resume_rows: S.folder ? S.folder.rows : [], account: auth.address, owner: S.app.owner, store_info: S.store.about + (S.saver.folder ? ` A copy goes to your backup folder "${S.saver.folder.dir.name}" every few minutes and when you leave the tab.` : ""), can_backup: st.canUseFiles && !DEMO, has_backup: !!S.saver.folder }),
   renameResume(id, name) {
     name = (name || "").replace(/\s+/g, " ").trim();
     if (!name || !Object.hasOwn(S.app.db.resumes, id)) throw new Error("Type a name for the resume.");
@@ -214,7 +268,11 @@ function download(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-function JRdownload() { download(new Blob([JSON.stringify(S.app.db, null, 1)], { type: "application/json" }), `job-replies-${S.app.owner ? S.app.owner.split("@")[0].replace(/[^\w.-]/g, "") + "-" : ""}${new Date().toISOString().slice(0, 10)}.json`); }
+async function JRdownload() {
+  let db = S.app.db;
+  if (!DEMO) { try { await S.saver.now(); db = await S.store.all(); } catch (e) { return note("Couldn't read everything for the copy: " + e.message, true); } }
+  download(new Blob([JSON.stringify(db)], { type: "application/json" }), `job-replies-${S.app.owner ? S.app.owner.split("@")[0].replace(/[^\w.-]/g, "") + "-" : ""}${new Date().toISOString().slice(0, 10)}.json`);
+}
 
 // ---------- The app's frame ----------
 const frame = $("app"), shown = () => frame.contentWindow?.location;
@@ -242,7 +300,7 @@ frame.addEventListener("load", () => {
 });
 navigator.serviceWorker?.addEventListener("message", async e => {
   const m = e.data, line = e.ports[0];
-  if (m?.jr !== "request" || !line || !S.routes || S.leaving) return;  // a tab that doesn't hold the jobs file stays quiet
+  if (m?.jr !== "request" || !line || !S.routes || S.leaving) return;  // a tab that doesn't hold the jobs stays quiet
   line.postMessage("working");
   let r;
   try { r = await S.routes.handle({ ...m, query: new URLSearchParams(m.search) }); }
@@ -257,7 +315,7 @@ addEventListener("beforeunload", e => {
   if (!DEMO && ((!S.leaving && (S.saver?.dirty || S.saver?.running)) || replying())) { S.saver?.now().catch(() => {}); e.preventDefault(); }
 });
 document.addEventListener("visibilitychange", async () => {  // back from editing a resume in Word: read it again
-  if (document.hidden) return S.saver?.now().catch(() => {});
+  if (document.hidden) return S.saver?.now().then(() => S.saver.todo.size && S.saver.backup(), () => {});
   strip();
   if (S.folder && !DEMO && !says.folder) { try { if (await S.folder.changed()) { await scan(); note("Your resumes folder changed, so it was read again."); } } catch { /* shown when it's used */ } }
 });
@@ -270,9 +328,9 @@ window.JR = {
     try { if (Array.isArray(S.folder.source)) return $("pick-folder").click(); const n = await scan(); note(n ? `Folder read again. ${n} waiting job(s) now have a better match.` : "Folder read again."); reload(); }
     catch (e) { note("Couldn't read the folder: " + e.message, true); }
   },
-  downloadDb: JRdownload,
+  downloadDb: JRdownload, pickBackup,
   switchDb: () => leaveFor(),
-  /** A job from the Chrome extension (extension/background.js), for the jobs file that is open. The extension calls this itself, so there
+  /** A job from the Chrome extension (extension/background.js), for the jobs that are open. The extension calls this itself, so there
       is no message to listen for and another website has no way in. It can only add a job: never reply, or change a setting. */
   async fromChat({ text, by, waited }) {
     if (DEMO || S.elsewhere) return { type: "elsewhere" };
@@ -289,124 +347,157 @@ window.JR = {
 const askForJobs = () => dispatchEvent(new Event("jr-ready"));
 
 // ---------- Start ----------
-let ready = null;  // the jobs file picked on the start screen: {store, db, file, name}
+/** A fingerprint of the files that read jobs. The waiting jobs are only read again when these changed, which takes a second or two with thousands of them. */
+async function rulesNow() {
+  try { return await hex("SHA-256", (await Promise.all(["gen/data", "extract", "techstack", "pipeline", "py"].map(async f => { const r = await fetch(`js/${f}.js`); if (!r.ok) throw new Error(r.status); return r.text(); }))).join("")); }
+  catch { return ""; }  // can't tell: read them again
+}
+let ready = null;  // the jobs picked on the start screen: {store, db, file, name, todo, state, next}
 async function begin() {
-  const { store, db } = ready;
+  const { store, db } = ready, known = DEMO ? null : await st.find(ready.file);
   S.store = store; S.file = ready.file;
   await keep({ address: db.settings.gmail_address, name: ready.name });
-  S.saver = new st.Saver(store, db, {
-    onError: e => { says.save = e; strip(); },
-    onConflict: async () => {
-      let there = "";
-      try { there = readDb(await store.peek()).settings.gmail_address; } catch { /* empty or damaged: ask */ }
-      if (there && !sameAccount(there, S.app.owner)) {  // never write over another account's jobs
-        S.checker.stop(); auth.drop();
-        says.save = `it now holds ${there}'s jobs, so nothing more is saved there. Use Save a copy to keep what is in this tab, then reload the page.`; strip();
-        return false;
-      }
-      if (await choose("Your jobs file was changed outside this tab", "Maybe on another computer. Which version do you want to keep?",
-        [["mine", "Keep this tab's version and replace the file"], ["load", "Load that version (the last change made here is lost)"]], "load") === "mine") return true;
-      says.save = "another version was loaded. Reload the page."; strip();
-      S.leaving = true; location.reload();
-      return false;
-    },
-  });
+  if (!DEMO) navigator.storage?.persist?.().catch(() => {});  // asks the browser not to clear the jobs when the disk gets full
+  S.saver = new st.Saver(store, db, { todo: ready.todo, folder: known?.backup && new Backup(known.backup, store, ready.state, ready.next), onError: e => { says.save = e; strip(); }, onBackup: backedUp });
   S.app = new Pipeline(db, S.saver.changed);
+  if (!DEMO) S.app.texts = ids => store.texts(ids);
   S.gmail ||= new Gmail(auth, () => S.app.owner);
   S.checker = new Checker(S.app, S.gmail, { onProgress: t => { says.progress = t; strip(); }, onDone: (t, bad) => note(t, bad) });
   if (S.pickedFolder) await useFolder(S.pickedFolder);
-  S.app.refresh();
+  const rules = await rulesNow();
+  if (!rules || db.kv.rules !== rules) { S.app.refresh(); db.kv.rules = rules; S.app.changed(); }
   S.routes = new Routes(S.app, host, APP.pathname, location.origin);
   $("start").hidden = true; frame.hidden = false;
   let at = "";
   try { at = sessionStorage.getItem(VIEW) || ""; } catch { /* private window */ }
   frame.src = APP.href + "/" + (at || (S.folder ? "" : "?view=resumes"));
-  if (ready.fresh) S.app.changed();
-  if (ready.picked) S.saver.now().then(() => keep({ picked: false }), () => {});  // once test mode is saved as on
+  if (S.saver.folder) S.saver.backup();  // finishes what the last visit couldn't, and notices a folder changed by another computer
+  else if (st.canUseFiles && !DEMO) says.remind = known?.old && !known.backup ? `Your jobs moved into this browser, so saving is faster. Your old file ${known.old.name} is kept as it was. Pick an empty folder for the new backup.`
+    : "Your jobs are only in this browser. Pick an empty folder for a backup, so you can't lose them.";
   strip(); setInterval(strip, 30000);
   askForJobs();
 }
 function fail(e) { if (e?.name === "AbortError") return; $("start-error").textContent = e.message || e; $("start-error").hidden = false; }
 const act = fn => async arg => { $("start-error").hidden = true; try { await fn(arg); } catch (e) { fail(e); } };
 
-/** A jobs file you pick by hand may come from somewhere else, so it always starts in test mode. Turn it off in Settings. */
-function startSafe(r) { r.picked = true; if (!r.db.settings.test_mode) { r.db.settings.test_mode = true; r.fresh = true; } }
-const store = file => typeof file === "string" ? new st.BrowserStore(file) : new st.FileStore(file);
-const nameOf = file => typeof file === "string" ? "Inside this browser" : file.name;
+/** Jobs you pick by hand may come from somewhere else, so they always start in test mode. Turn it off in Settings. */
+function startSafe(db) { db.settings.test_mode = true; return db; }
+/** Copies a whole jobs file into a database of its own. It's opened only once every job in it was checked. */
+async function fill(file, db, state) {
+  const jobs = new st.Jobs(file);
+  try { await jobs.fill(db, state); } catch (e) { await jobs.remove().catch(() => {}); throw e; }
+}
 async function openFile(file) {
-  const from = store(file), text = await from.read(), known = await st.find(file);
-  ready = { store: from, db: readDb(text || (typeof file === "string" ? JSON.stringify(newDb()) : "")), file, name: known?.name || nameOf(file) };
-  if (known?.picked) startSafe(ready);  // picked by hand, and the page was loaded again before it was used
-  await st.remember("file", file);
-}
-/** A new, empty jobs file: a real file where the browser can write one, otherwise its own place inside this browser. */
-async function newFile(address = "") {
-  const db = newDb(address), first = address ? address.split("@")[0].replace(/[^\w.-]/g, "") : "";
-  const file = st.canUseFiles ? await st.pickNew(`job-replies${first && "-" + first}.json`) : st.newCopy(), to = store(file);
-  if (S.store?.handle && typeof file !== "string" && await file.isSameEntry(S.store.handle)) {  // picking a file to save as empties it: put the open jobs back
-    await S.store.write(JSON.stringify(S.app.db));
-    throw new Error("That is the jobs file that is open now, so it was kept as it is. Use another name for the new one.");
+  const known = await st.find(file), store = new st.Jobs(file);
+  let got = await store.load();
+  if (!got) {  // from before the database: copied in once. The old file, or the old copy in the browser, stays as it is
+    let db = null, state = null;
+    const copy = known?.old ? null : await st.recall(file === "browser" ? "copy" : file);
+    if (known?.old) {
+      if (!await st.allowed(known.old, "read")) throw new Error("The browser wasn't allowed to read your jobs file. Try again and choose Allow.");
+      db = readDb(await (await known.old.getFile()).text());
+    } else if (copy) db = readDb(copy);
+    else if (known?.backup) {  // the browser lost its data, but not the list
+      if (!await st.allowed(known.backup, "readwrite")) throw new NotAllowed();
+      const r = await new Backup(known.backup).read();
+      if (r.bad.length) throw new Error(`${r.bad.join(", ")} in your backup folder is missing or damaged. Use Open a backup folder to open the rest.`);
+      db = startSafe(r.db); state = r.state;
+    }
+    if (known?.picked && db) startSafe(db);  // picked by hand just before the database came
+    await fill(file, db || newDb(known?.address || ""), state);
+    if (known?.picked) await st.keep(file, { picked: false });
+    got = await new st.Jobs(file).load();
   }
-  await to.write(JSON.stringify(db));
-  await st.keep(file, { address, name: nameOf(file) });
-  return { store: to, db, file, name: nameOf(file), fresh: true };
+  await st.remember("file", file);
+  ready = { ...got, store, db: checkDb(got.db), file, name: known?.name || "Inside this browser" };
+  return ready;
 }
-/** A jobs file you pick by hand. Nothing is kept or changed yet. */
+/** New, empty jobs, in a database of their own. */
+async function newFile(address = "") {
+  const file = st.newName();
+  await fill(file, newDb(address));
+  await st.keep(file, { address, name: "New" });
+  return { file };
+}
+/** A jobs file you pick by hand: {db, name}, or {known} when it was copied in before. Nothing is kept or changed yet. */
 async function pickFile() {
-  if (st.canUseFiles) { const file = await st.pickExisting(), from = store(file); return { store: from, db: readDb(await from.read()), file, name: file.name }; }
+  if (st.canUseFiles) {
+    const old = await st.pickExisting();
+    for (const x of await st.files()) if (x.old && await x.old.isSameEntry(old)) return { known: x };
+    return { db: readDb(await (await old.getFile()).text()), name: old.name };
+  }
   const f = await new Promise(done => { const box = $("pick-db"); box.value = ""; box.onchange = () => done(box.files[0]); box.oncancel = () => done(null); box.click(); });
-  if (!f) return null;
-  const file = st.newCopy();  // its own place, so it can't replace another account's jobs
-  return { store: store(file), db: readDb(await f.text()), file, name: f.name };
+  return f && { db: readDb(await f.text()), name: f.name };
 }
-/** Opens a jobs file used before, with its resumes folder. Must come from a click: the browser may ask for your OK. */
+/** The same for a backup folder: on a new computer, or after the browser's data was cleared. */
+async function pickFolderBackup() {
+  const dir = await showDirectoryPicker({ id: "backup", mode: "readwrite" });
+  for (const x of await st.files()) if (x.backup && await x.backup.isSameEntry(dir)) return { known: x };
+  const { db, state, bad } = await new Backup(dir).read();
+  if (bad.length && await choose("Part of this backup can't be read", `${bad.join(", ")} ${bad.length > 1 ? "are" : "is"} missing, or not what the app wrote.\n\nYou can open the rest. The folder is then left as it is, and you pick a new one for the next backup.`,
+    [["no", "Don't open it"], ["rest", "Open the rest"]], "no") !== "rest") return null;
+  return { db, name: dir.name, ...(!bad.length && { state, backup: dir }) };
+}
+/** Keeps what was picked by hand, in test mode. */
+async function bringIn(r) {
+  if (r.known) {
+    await openFile(r.known.file);  // what is here is newer than the file; a backup folder that differs asks once it's open
+    startSafe(ready.db); await ready.store.save([], ready.db);
+    return { file: r.known.file };
+  }
+  const file = st.newName();
+  await fill(file, startSafe(r.db), r.state);
+  if (r.state) await new st.Jobs(file).step("readwrite", s => { s.todo.put(1, "list:settings"); });  // test mode may be new to the backup
+  await st.keep(file, { address: r.db.settings.gmail_address, name: r.name, ...(r.backup && { backup: r.backup }) });
+  return { file };
+}
+/** Opens an account used before, with its folders. Must come from a click: the browser may ask for your OK. */
 async function openKnown(file) {
-  const folder = (await st.find(file))?.folder;
-  if (typeof file !== "string" && !await st.allowed(file, "readwrite", true)) throw new Error("The browser wasn't allowed to use your jobs file. Try again and choose Allow.");
+  const { folder, backup, old } = await st.find(file) || {}, inside = await new st.Jobs(file).has();
+  if (old && !inside && !await st.allowed(old, "read", true)) throw new Error("The browser wasn't allowed to read your jobs file. Try again and choose Allow.");
+  if (backup) await st.allowed(backup, "readwrite", true).catch(() => false);  // without it the app still opens, and says the backup waits
   try { await openFile(file); }
   catch (e) {
-    if (e.name !== "NotFoundError") throw e;
+    if (e.name !== "NotFoundError" || inside) throw e;
     await st.forget(file); await drawStart();
     throw new Error("That jobs file was moved or deleted. Open it again from its new place.");
   }
   if (folder && !S.pickedFolder) { if (await st.allowed(folder, "read", true).catch(() => false)) S.pickedFolder = folder; else says.folder = "Your resumes folder needs your OK again."; }
   await begin();
 }
+/** Opens what was picked by hand on the start screen. */
+async function opened(r) { if (!r) return; const { file } = await bringIn(r); await openFile(file); await drawStart(); }
 const start = {
-  new: act(async () => { ready = await newFile(); await st.remember("file", ready.file); await drawStart(); }),
-  open: act(async () => {
-    const r = await pickFile();
-    if (!r) return;
-    startSafe(r);
-    if (typeof r.file === "string") await r.store.write(JSON.stringify(r.db));
-    ready = r;
-    await st.keep(r.file, { address: r.db.settings.gmail_address, name: r.name, picked: true });
-    await st.remember("file", r.file); await drawStart();
+  new: act(async () => { await openFile((await newFile()).file); await drawStart(); }),
+  restore: act(async () => opened(await pickFolderBackup())),
+  backup: act(async () => {
+    const dir = await emptyFolder();
+    await st.keep(ready.file, { backup: dir }); S.pickedBackup = dir.name; await drawStart();
   }),
+  open: act(async () => opened(await pickFile())),
   folder: act(async () => {
     if (!st.canUseFiles) return $("pick-folder").click();
     S.pickedFolder = await showDirectoryPicker({ id: "resumes", mode: "read" }); await drawStart();
   }),
   go: act(begin),
   known: act(async i => openKnown(listed[i].file)),
-  resume: act(async () => openKnown(await st.recall("file"))),  // coming back: one click lets the browser use the same file and folder
+  resume: act(async () => openKnown(await st.recall("file"))),  // coming back: one click lets the browser use the same folders
   other: act(async () => { await st.remember("file"); await drawStart(); }),
 };
 
-let listed = [];  // the jobs files shown on the start screen
+let listed = [];  // the accounts shown on the start screen
 async function drawStart() {
   if (S.app) return;
   listed = ready ? [] : await st.files();
   const has = ready && Object.values(ready.db.emails).filter(d => d.status !== "skipped").length, name = ready?.name, owner = ready?.db.settings.gmail_address;
+  const saved = ready && !S.pickedBackup && (await st.find(ready.file))?.backup?.name;
   const folder = S.pickedFolder && (Array.isArray(S.pickedFolder) ? "picked" : S.pickedFolder.name);
-  $("start-body").innerHTML = `
-    <div class="step ${ready ? "done" : ""}"><span class="num">${ready ? "✓" : 1}</span><div><b>Your jobs file</b>
-      <p id="file-says"></p>${listed.length ? '<div class="files" id="file-list"></div>' : ""}
-      <div class="btns">${ready ? "" : '<button class="primary" data-do="new">Start a new jobs file</button>'}<button data-do="open">${ready ? "Open another one" : "Open my jobs file"}</button></div></div></div>
-    <div class="step ${folder ? "done" : ""}"><span class="num">${folder ? "✓" : 2}</span><div><b>Your resumes folder</b>
-      <p id="folder-says"></p>
-      <div class="btns"><button data-do="folder">${folder ? "Pick another folder" : "Pick the folder"}</button></div></div></div>
-    <div class="start-go"><button class="primary" data-do="go" ${ready ? "" : "disabled"}>${folder ? "Start" : "Start without resumes for now"}</button></div>`;
+  const step = (n, ok, title, id, buttons) => `<div class="step ${ok ? "done" : ""}"><span class="num">${ok ? "✓" : n}</span><div><b>${title}</b><p id="${id}"></p>${buttons}</div></div>`;
+  $("start-body").innerHTML = step(1, ready, "Your jobs", "file-says", `${listed.length ? '<div class="files" id="file-list"></div>' : ""}
+      <div class="btns">${ready ? "" : '<button class="primary" data-do="new">Start new jobs</button>'}${st.canUseFiles ? '<button data-do="restore">Open a backup folder</button>' : ""}<button data-do="open">Open a saved jobs file</button></div>`)
+    + (st.canUseFiles && ready ? step(2, S.pickedBackup || saved, "Your backup folder", "backup-says", `<div class="btns">${saved ? "" : `<button data-do="backup">${S.pickedBackup ? "Pick another folder" : "Pick an empty folder"}</button>`}</div>`) : "")
+    + step(st.canUseFiles && ready ? 3 : 2, folder, "Your resumes folder", "folder-says", `<div class="btns"><button data-do="folder">${folder ? "Pick another folder" : "Pick the folder"}</button></div>`)
+    + `<div class="start-go"><button class="primary" data-do="go" ${ready ? "" : "disabled"}>${folder ? "Start" : "Start without resumes for now"}</button></div>`;
   $("file-list")?.replaceChildren(...listed.map((x, i) => {  // names and addresses are only ever shown as text
     const b = document.createElement("button"), more = document.createElement("span");
     b.dataset.do = "known"; b.dataset.at = i; b.textContent = x.address || "No Gmail account yet";
@@ -414,8 +505,9 @@ async function drawStart() {
     b.append(more);
     return b;
   }));
-  $("file-says").textContent = listed.length ? "Each Gmail account has its own jobs file, so their jobs never mix. Pick the account to work with, or start a new file for another one." : ready ? `${name}: ${has ? has + " jobs" : "ready, no jobs yet"}${owner ? `, for ${owner}` : ""}.` + (ready.picked ? ` Test mode is on: replies go only to ${ready.db.settings.test_recipient || "your own address"}.` : "")
-    : st.canUseFiles ? "One file on your computer that holds your jobs, replies and notes. It saves itself." : "Chrome and Edge can save to a file by themselves. This browser keeps the jobs inside itself, and you save a copy from Settings.";
+  $("file-says").textContent = listed.length ? "Each Gmail account has its own jobs, so they never mix. Pick the account to work with, or start new jobs for another one." : ready ? `${name}: ${has ? has + " jobs" : "ready, no jobs yet"}${owner ? `, for ${owner}` : ""}.` + (ready.db.settings.test_mode ? ` Test mode is on: replies go only to ${ready.db.settings.test_recipient || "your own address"}.` : "")
+    : st.canUseFiles ? "Your jobs, replies and notes are kept in this browser, on your computer. They save themselves." : "This browser keeps the jobs inside itself, and you save a copy from Settings. Chrome and Edge can also keep a backup folder by themselves.";
+  if ($("backup-says")) $("backup-says").textContent = saved || S.pickedBackup ? `Folder: ${saved || S.pickedBackup}.` : "Make a new, empty folder, e.g. \"Start-Chey-Bey backup\". The app fills it by itself, and you can open it again on another computer.";
   $("folder-says").textContent = folder ? `Folder: ${folder}.` : "The folder with your Word resumes. They're read here and never uploaded; only the one you approve goes out, attached to your reply.";
 }
 $("start-body").addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) start[b.dataset.do](b.dataset.at); });
@@ -440,20 +532,22 @@ async function init() {
     await begin();
     return S.checker.check();
   }
+  await st.upgrade();
   const file = await st.recall("file"), before = await st.recall("folder");
   if (before) {  // from when there was one jobs file and one resumes folder
-    if (file) await st.keep(file, { folder: before, name: nameOf(file) });
+    if (file) await st.keep(file, { folder: before });
     await st.remember("folder");
   }
-  if (typeof file === "string") { await openFile(file); return drawStart(); }
-  const folder = file && (await st.find(file))?.folder;
-  if (file && await st.allowed(file, "readwrite") && (!folder || await st.allowed(folder, "read"))) {
+  const { folder, backup, old } = (file && await st.find(file)) || {}, inside = file && await new st.Jobs(file).has();
+  if (file && !st.canUseFiles) { await openFile(file); return drawStart(); }
+  const granted = async (h, mode) => !h || await st.allowed(h, mode);
+  if (file && await granted(inside ? null : old, "read") && await granted(backup, "readwrite") && await granted(folder, "read")) {
     await openFile(file);
     S.pickedFolder = folder;
     return begin();
   }
   if (!file) return drawStart();
-  $("start-body").innerHTML = `<p>Welcome back. Your browser asks once before it lets a page use your files again.</p>
-    <div class="start-go"><button data-do="other">Use another jobs file</button><button class="primary" data-do="resume">Continue</button></div>`;
+  $("start-body").innerHTML = `<p>Welcome back. Your browser asks once before it lets a page use your folders again.</p>
+    <div class="start-go"><button data-do="other">Use another account's jobs</button><button class="primary" data-do="resume">Continue</button></div>`;
 }
 init().catch(e => { $("start-body").innerHTML = ""; fail(e); if (!S.app && ready === null && e.name === "NotFoundError") { $("start-error").textContent = "Your jobs file was moved or deleted. Open it again from its new place."; st.recall("file").then(async f => { if (f) await st.forget(f); await st.remember("file"); await drawStart(); }); } });

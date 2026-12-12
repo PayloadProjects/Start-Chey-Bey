@@ -1,6 +1,6 @@
 // Gmail from the browser: sign-in with Google, reading new emails, saving drafts and sending.
 // The browser version of app/mail.py and app/poller.py. Google gives this tab a key that lasts about an hour. It is
-// kept in memory only: never in the jobs file, never on disk. It can read emails and write drafts or send; not delete.
+// kept in memory only: never with the jobs, never on disk. It can read emails and write drafts or send; not delete.
 import { automatedSender, tame } from "./extract.js";
 import { unescapeHtml } from "./py.js";
 import { RX } from "./gen/data.js";
@@ -9,7 +9,7 @@ import { emailId, sameAccount } from "./pipeline.js";
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
 export const SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
 export class SignInNeeded extends Error { constructor() { super("Gmail is signed out. Click Reconnect Gmail at the top."); } }
-export class WrongAccount extends Error { constructor(owner) { super(`Stopped: this jobs file belongs to ${owner || "no Gmail account yet"}, not to the account that is signed in.`); } }
+export class WrongAccount extends Error { constructor(owner) { super(`Stopped: the open jobs belong to ${owner || "no Gmail account yet"}, not to the account that is signed in.`); } }
 
 // ---------- Sign in ----------
 export class Auth {

@@ -67,7 +67,10 @@ export class Routes {
       if (path === "/api/find") return json(this.search(req.query.get("q") || ""));
       if (path === "/chat/quick") return this.draw("chat_quick.html", {});
       if (path === "/export.xlsx") return this.host.excel();
-      if (parts[0] === "item" && parts[2] === "prompt") return this.app.get(parts[1]) ? { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: this.app.prompt(parts[1]) } : notFound();
+      if (parts[0] === "item" && parts[2] === "prompt") {
+        const [item] = await this.app.whole([parts[1]]);
+        return item?.job ? { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: this.app.prompt(parts[1], item) } : notFound();
+      }
       if (parts[0] === "resumes" && parts[2] === "file") return await this.host.resumeFile(parts[1]) || notFound();
       if (parts[0] === "resumes" && parts[2] === "view") return await this.host.resumeView(parts[1]) || notFound();
       return notFound();
@@ -137,7 +140,10 @@ export class Routes {
         return req.fetch ? r : go();
       }
       case "linkedin-replied": return asJson(() => app.repliedOnLinkedin(id));
-      case "submission": return back("sent", () => app.markSubmission(id));
+      case "submission": {
+        const [item] = await app.whole([id]);
+        return back("sent", () => app.markSubmission(id, item?.job?.job_description));
+      }
       case "unsubmission": return back("sent", () => app.unmarkSubmission(id));
       case "template": return asJson(() => ({ body: app.useTemplate(id, form.template_id) }));
       case "details": return asJson(() => app.updateDetails(id, form));
@@ -264,7 +270,7 @@ export class Routes {
         side: (j.recruiter_name || j.recruiter_company || "") + (j.recruiter_phone ? ` · ${j.recruiter_phone}` : "") })) };
   }
 
-  page(query) {
+  async page(query) {
     const { app } = this, q = k => query.get(k) || "", s = app.settings;
     const view = VIEWS.includes(q("view")) ? q("view") : "review", by = q("by"), list = ["review", "chat", "sent"].includes(view);
     const only = q("only").split(",").filter(Boolean).slice(0, 500), found = list ? this.find(new URLSearchParams({ view, by })) : { rows: [], total: 0, any: 0, chips: {} };
@@ -277,7 +283,7 @@ export class Routes {
     const notes = app.notes(), byJob = {};
     for (const n of notes) if (n.message_id) (byJob[n.message_id] ||= []).push(n);
     const done = app.byStatus(...DONE).sort((a, b) => cmp(b.updated, a.updated)), skipped = app.byStatus("rejected");
-    const sent = (view === "sent" ? found.rows : []).map(d => ({ ...d, resume: app.resumeFor(d), notes: byJob[d.message_id] || [] }));
+    const sent = (view === "sent" ? await app.whole(found.rows.map(r => r.message_id)) : []).map(d => ({ ...d, resume: app.resumeFor(d), notes: byJob[d.message_id] || [] }));
     const job = q("job"), note = q("note");
     let noteId = /^\d+$/.test(note) ? Number(note) : note === "new" || job ? "new" : null;
     if (noteId === null && notes.length) noteId = notes[0].id;

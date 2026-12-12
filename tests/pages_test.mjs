@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { sleep, start } from "./chrome.mjs";
 
-const { ev, until, click, go, done, errors } = await start({ port: 8157, before: "delete window.showSaveFilePicker" });
+const { ev, until, click, go, done, errors } = await start({ port: 8157, before: "delete window.showOpenFilePicker" });
 const D = `document.getElementById("app").contentDocument`, W = `document.getElementById("app").contentWindow`;
 const inApp = code => ev(`const D=${D}, W=${W}; ${code}`), shown = () => inApp(`return [...D.querySelectorAll(".jc:not([hidden])")].length`);
 const view = async v => { await ev(`const f=document.getElementById("app"); const l=new Promise(r=>f.addEventListener("load",r,{once:true})); f.src="app/?view=${v}&x="+Math.random(); await l`); await sleep(400); };

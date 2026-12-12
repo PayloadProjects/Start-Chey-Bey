@@ -1,4 +1,4 @@
-{# Settings page of the browser version: what .env holds in the Mac app. Saved in your jobs file. #}
+{# Settings page of the browser version: what .env holds in the Mac app. Saved with your jobs. #}
 <form method="post" action="/settings" class="card" style="max-width:760px">
   <h3>Your details</h3>
   <p class="muted">Used at the end of every reply.</p>
@@ -19,7 +19,7 @@
 
 <div class="card" style="max-width:760px">
   <h3>Gmail</h3>
-  <p class="muted">{{ "Signed in as " ~ account ~ "." if account else "Not signed in." }} {% if owner %}This jobs file belongs to <b>{{ owner }}</b>, and no other account can be used with it. Another Gmail account gets its own jobs file, so their jobs never mix.{% else %}The first account you sign in with becomes the owner of this jobs file.{% endif %} Google ends each sign-in after about an hour; the app asks you to reconnect when that happens.</p>
+  <p class="muted">{{ "Signed in as " ~ account ~ "." if account else "Not signed in." }} {% if owner %}These jobs belong to <b>{{ owner }}</b>, and no other account can be used with them. Another Gmail account gets its own, so they never mix.{% else %}The first account you sign in with becomes the owner of these jobs.{% endif %} Google ends each sign-in after about an hour; the app asks you to reconnect when that happens.</p>
   <div class="row">
     <button type="button" onclick="parent.JR.signIn()">{{ "Sign in again" if account else "Sign in to Gmail" }}</button>
     <button type="button" onclick="parent.JR.otherAccount()">Use another Gmail account</button>
@@ -28,11 +28,12 @@
 </div>
 
 <div class="card" style="max-width:760px">
-  <h3>Your jobs file</h3>
+  <h3>Your jobs</h3>
   <p class="muted">{{ store_info }}</p>
   <div class="row">
+    {% if can_backup %}<button type="button" onclick="parent.JR.pickBackup()">{{ "Use another backup folder" if has_backup else "Pick a backup folder" }}</button>{% endif %}
     <button type="button" onclick="parent.JR.downloadDb()">Save a copy</button>
     <a class="btn" href="/export.xlsx" download="applications.xlsx">Download as Excel</a>
-    <button type="button" onclick="parent.JR.switchDb()">Use another jobs file</button>
+    <button type="button" onclick="parent.JR.switchDb()">Use another account's jobs</button>
   </div>
 </div>

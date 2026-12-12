@@ -1,6 +1,6 @@
 // What happens to each job: an email becomes a job to review, you approve or skip it, and so on.
-// The browser version of app/pipeline.py and app/store.py. Everything lives in `db`, a plain object that
-// store.js reads from and writes to your jobs file. Nothing here touches the page, Gmail or the disk directly.
+// The browser version of app/pipeline.py and app/store.py. Everything lives in `db`, a plain object that store.js fills from
+// this browser's database and saves back, one changed job at a time. Nothing here touches the page, Gmail or the disk directly.
 import { DEFAULT_SUB_COLUMNS, EDITABLE, RX } from "./gen/data.js";
 import * as ex from "./extract.js";
 import * as ts from "./techstack.js";
@@ -26,16 +26,51 @@ export function account(address) {
 export const sameAccount = (a, b) => !!account(a) && account(a) === account(b);
 /** Whether a jobs file holds anything that came from a person's email or was typed in. */
 export const hasData = db => [db.emails, db.gmail_seen, db.submissions, db.notes].some(x => Object.keys(x).length > 0);
-const JOB_ID = /^(?:chat-)?[0-9a-f]{16}$/;  // every id the app makes looks like this
+export const JOB_ID = /^(?:chat-)?[0-9a-f]{16}$/;  // every id the app makes looks like this
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
-/** A jobs file may come from someone else. Test mode is off only if the file clearly says so, and links only go where the app puts them. */
+const WORDS = ["job_title", "end_client", "location", "work_mode", "employment_type", "duration", "pay_rate", "visa_requirements", "experience", "recruiter_name", "recruiter_company", "recruiter_email", "recruiter_phone", "job_description"];
+const ROW_WORDS = ["status", "subject", "sender", "received", "updated", "reply_to", "reply_subject", "reply_body", "resume_path", "shared_by", "source", "replied_at", "template_id", "error"];
+const strings = v => Array.isArray(v) ? v.filter(x => typeof x === "string") : [];
+/** Makes sure every part of a job is the kind of value the pages expect, so a damaged or edited file can't stop the app from opening. */
+function tidy(row, odd) {
+  for (const k of ROW_WORDS) if (row[k] != null && typeof row[k] !== "string") row[k] = "";
+  if (["pending_review", "sent", "drafted", "rejected"].includes(row.status) && !isObject(row.job)) odd("a job");
+  if (row.original !== undefined && !isObject(row.original)) row.original = {};
+  if (row.original?.emails_found) row.original.emails_found = strings(row.original.emails_found);
+  if (row.tech_stack) row.tech_stack = isObject(row.tech_stack) ? Object.fromEntries(Object.entries(row.tech_stack).map(([k, v]) => [k, strings(v)])) : {};
+  if (row.missing) row.missing = strings(row.missing);
+  if (row.coverage != null && typeof row.coverage !== "number") row.coverage = 0;
+  const e = row.skill_edits;
+  if (e) row.skill_edits = { added: Array.isArray(e.added) ? e.added.filter(x => strings(x).length === 2) : [], removed: strings(e.removed) };
+  if (!isObject(row.job)) return delete row.job;
+  for (const k of WORDS) if (row.job[k] != null && typeof row.job[k] !== "string") row.job[k] = "";
+  row.job.edited = strings(row.job.edited);
+}
+// The long texts of a job are most of its size. The database keeps them apart (store.js), and once a job isn't waiting any more
+// they are only read when it is shown.
+const TEXTS = ["original", "reply_body"];
+export const hasTexts = row => TEXTS.some(k => k in row) || (!!row.job && "job_description" in row.job);
+/** A job without its long texts, and those texts. */
+export function apart(row, body) {
+  const { original, reply_body, ...short } = row, texts = { original, reply_body, body };
+  if (row.job) ({ job_description: texts.job_description, ...short.job } = row.job);
+  return [short, texts];
+}
+/** The whole job again. Its email's body comes back as `body`. */
+export function together(short, texts = {}) {
+  const row = { ...short };
+  for (const k of [...TEXTS, "body"]) if (texts[k] !== undefined) row[k] = texts[k];
+  if (row.job && texts.job_description !== undefined) row.job = { ...row.job, job_description: texts.job_description };
+  return row;
+}
+/** A jobs file or backup may come from someone else. Test mode is off only if the file clearly says so, and links only go where the app puts them. */
 function checked(db) {
   const odd = what => { throw new Error(`That jobs file has ${what} this app never writes, so it wasn't opened. Use a copy you saved yourself.`); };
   for (const k of ["emails", "kv", "resumes", "gmail_seen", "bodies", "settings"]) if (!isObject(db[k])) odd(`a "${k}" part`);
   for (const k of ["submissions", "notes"]) if (!Array.isArray(db[k]) || !db[k].every(isObject)) odd(`a "${k}" part`);
   for (const [id, row] of Object.entries(db.emails)) {
     if (!JOB_ID.test(id) || !isObject(row)) odd("a job");
-    row.message_id = id;
+    row.message_id = id; tidy(row, odd);
     if (row.gmail_link && !String(row.gmail_link).startsWith("https://mail.google.com/")) row.gmail_link = "";
   }
   for (const [id, body] of Object.entries(db.bodies)) db.bodies[id] = ex.tame(String(body));
@@ -48,13 +83,16 @@ function checked(db) {
   s.days_back = between(s.days_back, 1, 90, 30); s.auto_check_seconds = between(s.auto_check_seconds, 30, 3600, 60);
   return db;
 }
+/** Everything a jobs file should have, checked, with what an older version didn't have filled in. */
+export const checkDb = db => checked({ ...newDb(), ...db, settings: { ...DEFAULT_SETTINGS, ...db.settings } });
 /** Checks a file you opened is a jobs file, and fills in anything an older version didn't have. */
 export function readDb(text) {
   let db;
   try { db = JSON.parse(text); } catch { throw new Error("That file isn't a Start-Chey-Bey jobs file (it isn't readable JSON)."); }
+  if (db?.app === "job-replies-backup") throw new Error("That is one file of a backup folder. Use Open a backup folder instead, and pick the whole folder.");
   if (!db || db.app !== "job-replies" || typeof db.emails !== "object") throw new Error("That file isn't a Start-Chey-Bey jobs file.");
   if (db.version > DB_VERSION) throw new Error("That jobs file was made by a newer version of the app. Reload this page to update it.");
-  return checked({ ...newDb(), ...db, settings: { ...DEFAULT_SETTINGS, ...db.settings } });
+  return checkDb(db);
 }
 
 const SUB_FIELDS = ["date", "dl_shared", "recruiter", "job_id_location", "client", "vendor_company", "vendor_name", "email", "phone"];
@@ -73,6 +111,7 @@ export class Pipeline {
   /** changed: called after every change, so it gets saved. Told which job, when it was one. */
   constructor(db, changed = () => {}) {
     this.db = db; this.rev = 0; this.changed = id => { this.rev++; changed(id); }; this.templates = new Templates(db);
+    this.texts = null;  // reads the long texts of jobs that aren't waiting any more: async ids => [texts]. null: they are all in db
     this.resumes = [];  // read from your folder: {id, name, text}
     this.scores = new Map();
     this.updateOwn();
@@ -83,7 +122,7 @@ export class Pipeline {
   /** Locks the jobs file to a Gmail account. It can be done once: a file never moves to another account. */
   claim(address) {
     if (sameAccount(this.owner, address)) return;
-    if (this.owner) throw new Error(`This jobs file belongs to ${this.owner}, so it can't be used with ${address}.`);
+    if (this.owner) throw new Error(`This belongs to ${this.owner}, so it can't be used with ${address}.`);
     if (!ADDRESS.test(address)) throw new Error("Google didn't say which account this is. Sign in again.");
     const s = this.settings;
     s.gmail_address = address;
@@ -93,10 +132,15 @@ export class Pipeline {
 
   // ---------- rows ----------
   get(id) { return Object.hasOwn(this.db.emails, id) ? this.db.emails[id] : null; }
+  /** These jobs with their long texts, which `db` only keeps for waiting jobs. */
+  async whole(ids) {
+    const texts = this.texts ? await this.texts(ids) : [];
+    return ids.map((id, i) => { const row = this.get(id); return row && (hasTexts(row) || !texts[i] ? row : together(row, texts[i])); });
+  }
   save(id, values) {
     const row = this.db.emails[id] ||= { message_id: id };
     Object.assign(row, values, { updated: now() });
-    this.changed();
+    this.changed(id);
     return row;
   }
   byStatus(...statuses) {  // in the order the Mac app's database gives them
@@ -156,8 +200,8 @@ export class Pipeline {
     if (!r) throw new Error("That resume isn't in your folder.");
     this.save(id, { ...this.withResume(item.tech_stack, r), resume_manual: "1" });
   }
-  prompt(id) {
-    const item = this.need(id), r = this.resumeFor(item);
+  prompt(id, item = this.need(id)) {
+    const r = this.resumeFor(item);
     return tailorPrompt(item.job, item.tech_stack || {}, r && !r.missing ? r.text : "");
   }
 
@@ -259,8 +303,7 @@ export class Pipeline {
     return ids.filter(id => this.get(id)?.status === from && this.save(id, { status: to }));
   }
   setRead(ids, read) {
-    for (const id of ids) { const r = this.get(id); if (r && !r.read_at === read) r.read_at = read ? now() : null; }
-    this.changed();
+    for (const id of ids) { const r = this.get(id); if (r && !r.read_at === read) { r.read_at = read ? now() : null; this.changed(id); } }
   }
 
   // ---------- changing a job ----------
@@ -316,6 +359,7 @@ export class Pipeline {
       const t = this.templates.get(item.template_id);
       if (!t || !this.appWritten(item, item.job, t, before)) continue;
       item.reply_body = render(item.subject, item.job, t.body, this.settings)[1];
+      this.changed(item.message_id);
       if (item.source === "chat" && before.candidate_name !== this.settings.candidate_name
           && item.reply_subject.startsWith(`Application for ${item.job.job_title || "the open role"}`)) item.reply_subject = this.newSubject(item.job);
     }
@@ -323,21 +367,21 @@ export class Pipeline {
   }
 
   // ---------- people who share jobs in chat ----------
-  setSharedBy(id, name) { const r = this.need(id); r.shared_by = name.trim(); this.changed(); }
+  setSharedBy(id, name) { const r = this.need(id); r.shared_by = name.trim(); this.changed(id); }
   renameSharer(old, name) {
     const rows = Object.values(this.db.emails).filter(r => r.source === "chat" && (r.shared_by || "") === old);
-    rows.forEach(r => { r.shared_by = name.trim(); });
-    this.changed();
+    rows.forEach(r => { r.shared_by = name.trim(); this.changed(r.message_id); });
     return rows.length;
   }
 
   // ---------- submissions ----------
   submissions() { return this.db.submissions.map(({ extra, ...r }) => ({ ...r, ...extra })); }
-  markSubmission(id) {
+  /** text: the job description, which a sent job no longer holds itself (see whole). */
+  markSubmission(id, text = this.get(id)?.job?.job_description || "") {
     const item = this.get(id);
     if (!item || !["sent", "drafted"].includes(item.status)) throw new Error("Only a job you replied to can be marked as a submission.");
     if (this.db.submissions.some(r => r.message_id === id)) return;
-    const j = item.job, m = RX.pipeline_JOB_ID.exec(`${item.subject}\n${j.job_description}`), d = new Date();
+    const j = item.job, m = RX.pipeline_JOB_ID.exec(`${item.subject}\n${text}`), d = new Date();
     this.db.submissions.push({ message_id: id, date: [d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("/") + "/" + d.getFullYear(),
       dl_shared: "", recruiter: j.recruiter_name, job_id_location: [m ? m[1] : "", j.location].filter(Boolean).join(" / "), client: j.end_client,
       vendor_company: j.recruiter_company, vendor_name: j.recruiter_name, email: j.recruiter_email || item.reply_to || "", phone: j.recruiter_phone,

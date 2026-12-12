@@ -62,7 +62,7 @@ async function until(session, test) {
 }
 const targets = async () => (await cdp("Target.getTargets")).targetInfos;
 const attach = async id => { const { sessionId } = await cdp("Target.attachToTarget", { targetId: id, flatten: true }); await cdp("Runtime.enable", {}, sessionId); return sessionId; };
-const nofiles = "delete window.showSaveFilePicker";  // jobs kept inside the browser: no file question to answer
+const nofiles = "delete window.showOpenFilePicker";  // jobs kept inside the browser: no file question to answer
 async function open(url) {
   const { targetId } = await cdp("Target.createTarget", { url: "about:blank" }), s = await attach(targetId);
   await cdp("Page.enable", {}, s);
@@ -95,7 +95,7 @@ const app = `document.getElementById("app").contentDocument`;
 const click = async (t, text) => { const b = `[...document.querySelectorAll("button")].find(b=>!b.disabled&&b.offsetParent&&b.textContent.includes("${text}"))`; await until(page(t), b); await run(page(t), b + ".click()"); };
 const has = (t, n) => until(page(t), `${app}?.body?.innerText.includes("Java Developer ${n}") && ${app}.defaultView.location.hash.startsWith("#job-chat-")`);
 /** What is in the jobs file, saved inside the browser. */
-const saved = t => run(page(t), `await new Promise(r=>setTimeout(r,1500)); const st=await import(location.origin+"/Start-Chey-Bey/js/store.js"); return JSON.parse(await st.recall(await st.recall("file")))`);
+const saved = t => run(page(t), `await new Promise(r=>setTimeout(r,1500)); const st=await import(location.origin+"/Start-Chey-Bey/js/store.js"); return new st.Jobs(await st.recall("file")).all()`);
 
 // ---------- Checks ----------
 assert.equal(await press(""), CHAT); assert.match(await toast(), /Select the job description first/); console.log("1 nothing selected: stays in Chat and says so");
@@ -105,7 +105,7 @@ const auto = (await targets()).find(t => t.type === "page" && t.url.startsWith(S
 assert.ok(auto); await cdp("Target.closeTarget", { targetId: auto.targetId }); await sleep(300);
 const site = await open(SITE);
 await until(page(site), `!document.getElementById("start-job").hidden`); assert.equal(await queued(), 1);
-await click(site, "Start a new jobs file"); await click(site, "Start without resumes");
+await click(site, "Start new jobs"); await click(site, "Start without resumes");
 await has(site, 1); await sleep(300); assert.equal(await queued(), 0); console.log("2 site closed: it opens, the job waits, and is added once the jobs file is open");
 
 assert.equal(await press("j2"), SITE); await has(site, 2); console.log("3 site open: switches there and opens the job");

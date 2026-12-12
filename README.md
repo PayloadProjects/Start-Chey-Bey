@@ -1,17 +1,18 @@
 # Start-Chey-Bey
 
-The Job Replies app as a plain website: no server, no database, nothing to pay for. Like PayloadFormatter, it is
+The Job Replies app as a plain website: no server, nothing to pay for. Like PayloadFormatter, it is
 only files, so GitHub Pages can host it. Your data stays with you:
 
 | What | Where it is kept |
 |---|---|
-| Jobs, replies, notes, submissions, settings | One file on your computer (`job-replies.json`). It saves itself after every change. |
-| Resumes | Your own folder. They are read in the tab, never uploaded. The jobs file only remembers names, skills and fingerprints. |
-| Gmail sign-in | In the open tab's memory, for about an hour. Never written down, never in the jobs file. |
+| Jobs, replies, notes, submissions, settings | A database inside your browser, one for each Gmail account. Only what changed is saved, about a second after you change it. |
+| The backup | An empty folder you pick once. The app fills it and keeps it up to date, every few minutes and when you leave the tab. |
+| Resumes | Your own folder. They are read in the tab, never uploaded. The app only remembers names, skills and fingerprints. |
+| Gmail sign-in | In the open tab's memory, for about an hour. Never written down, never saved with the jobs. |
 | On GitHub | Only the app's code. |
 
-Use **Chrome or Edge** on a computer. Firefox and Safari can't let a page save to a file, so there the jobs stay inside the
-browser and you use **Save a copy**. Gmail is checked only while the tab is open. Word resumes (.docx) only for now, not PDF.
+Use **Chrome or Edge** on a computer. Firefox and Safari can't let a page write to a folder, so there you have no backup
+folder and use **Save a copy**. Safari may clear the data of a site you haven't opened for 7 days, so don't rely on it. Gmail is checked only while the tab is open. Word resumes (.docx) only for now, not PDF.
 
 ## Try it
 
@@ -45,36 +46,52 @@ Jobs appear as they're found, and later checks take seconds.
 Limits while the app is "Testing": only people you list as test users can sign in, 100 at most, and Google asks for consent
 again every 7 days. Opening it to everyone means Google's verification, and for reading Gmail that includes a security review.
 
+## Where the jobs are kept, and the backup
+
+- **The browser's database** (`js/store.js`) holds each job by itself, with its long texts apart. Saving one job writes one job, however many there are.
+  Only the waiting jobs keep their long texts in memory; the texts of sent and skipped jobs are read when they're shown.
+- **The backup folder** (`js/backup.js`) holds plain JSON files by kind: `notes`, `templates`, `vendors`… and numbered files of 400 jobs (`sent-1`, `sent-2`…,
+  about 5 MB each). A new version of a file is written next to the old one, then `index.json` moves over, then the old one goes. So the
+  folder always holds one complete backup, also when the tab closes halfway.
+- **Without a backup folder** the app works, and reminds you each time it opens. Clearing the browser's data then deletes the jobs.
+- **On another computer**, or after the browser's data was cleared: **Open a backup folder** on the start screen.
+- **If something else changed the folder**, such as another computer, the app asks which jobs to keep. It never writes over them by itself.
+- **A jobs file from before December 2026** is copied in the first time you open it, and every job is read back and compared. The old file isn't changed.
+- **Save a copy** in Settings gives you everything as one file.
+
 ## How it's kept safe
 
 - **Only the app's own scripts run.** `build.py` moves the code out of every button, and `sw.js` gives each page a one-time password for its
   scripts. Text from an email that looks like code is shown as text, and even if it weren't, the browser would refuse to run it.
 - **Only the app's own pages can change anything.** `sw.js` turns away a form that another website sends, and no other website can show the app in a frame.
-- **Test mode is on** in a new file, in a jobs file you pick by hand, and whenever the file doesn't clearly say it's off.
+- **Test mode is on** for new jobs, for a jobs file or backup folder you pick by hand, and whenever the data doesn't clearly say it's off. A backup folder can't turn it off.
 - **A jobs file is checked when it's opened** (`readDb` in `js/pipeline.js`), and very long emails are cut before they're read.
+- **A backup folder is checked the same way** (`read` in `js/backup.js`). Each file must match its fingerprint in `index.json`, and only file names the app writes are
+  ever opened. The fingerprints show damage, not who wrote it: someone who can edit the folder can make them right again. So the values are checked too.
 - Google's sign-in script can't be pinned to one version (Google changes it and gives no fingerprint), so it's only allowed from Google's own address.
-- Every site under the same `https://<owner>.github.io` address counts as one website to the browser. Put only sites you trust there.
+- Every site under the same `https://<owner>.github.io` address counts as one website to the browser. Put only sites you trust there:
+  any of them could read the jobs kept in this browser. An address of your own (a custom domain) is the way to rule that out.
 
 ## Several Gmail accounts
 
-Each Gmail account has its own jobs file, so two accounts' jobs, replies, notes and settings never mix.
+Each Gmail account has its own database and its own backup folder, so two accounts' jobs, replies, notes and settings never mix.
 
-- **The first sign-in locks the file to that account** (`claim` in `js/pipeline.js`). A locked file never moves to another account. A file that already
+- **The first sign-in locks the jobs to that account** (`claim` in `js/pipeline.js`). Locked jobs never move to another account. A start that already
   has jobs or notes but no account asks first.
-- **Signing in with another account changes nothing.** Its key is dropped, and you choose: open or start that account's own file, sign in
+- **Signing in with another account changes nothing.** Its key is dropped, and you choose: open or start that account's own jobs, sign in
   as the right account, or stay signed out.
 - **Every Gmail request checks the account** just before it goes out, and everything read is checked again before it is used (`Gmail.check` in `js/gmail.js`).
-- **Going to another file loads the page again**, so a check or a save still running can't reach it. The Google key isn't kept, so you sign in once more.
-- **The start screen lists the files you used**, each with its account and its own resumes folder. The list stays in this browser.
-- If a file on disk turns out to hold another account's jobs, the app stops saving instead of writing over it.
+- **Going to another account loads the page again**, so a check or a save still running can't reach it. The Google key isn't kept, so you sign in once more.
+- **The start screen lists the accounts you used**, each with its own resumes folder. The list stays in this browser.
+- If a backup folder turns out to hold another account's jobs, the app leaves it alone and says so.
 
 Two accounts that were mixed in one file before December 2026 can't be told apart by the app: jobs didn't record the account they came from.
 
 ## The Chrome extension
 
-`extension/` adds the job you selected in Google Chat to the open jobs file. People download it from `extension.html` and load it themselves; it isn't in
+`extension/` adds the job you selected in Google Chat to the open jobs. People download it from `extension.html` and load it themselves; it isn't in
 the Chrome Web Store. It calls `JR.fromChat` in `js/main.js` inside the open tab, so the page listens for no messages and `sw.js` still turns other
-websites away. A job that comes while no jobs file is open waits in the browser's memory until one is.
+websites away. A job that comes while no jobs are open waits in the browser's memory until one is.
 
 After changing it, raise `version` in `extension/manifest.json` and make the download again:
 
@@ -89,7 +106,7 @@ node tests/extension_test.mjs
 ## How it works
 
 ```
-index.html + js/main.js   the tab that stays open: jobs file, resumes folder, Gmail sign-in, checking every minute
+index.html + js/main.js   the tab that stays open: the jobs, resumes folder, Gmail sign-in, checking every minute
         |  shows
    the app's pages        drawn from templates/, in a frame
         |  every click and form ("/item/…/approve")
@@ -105,7 +122,8 @@ index.html + js/main.js   the tab that stays open: jobs file, resumes folder, Gm
 | `js/extract.js`, `js/techstack.js`, `js/matching.js` | reads an email, finds its skills, picks the resume that fits |
 | `js/reply.js`, `js/vendors.js` | writes the reply; groups recruiters by company |
 | `js/gmail.js` | sign-in, reading, drafts and sending, through Google's Gmail API |
-| `js/store.js`, `js/folder.js`, `js/docx.js` | the jobs files; the resumes folder; reading Word files and writing the Excel download |
+| `js/store.js`, `js/backup.js` | the browser's database; the backup folder |
+| `js/folder.js`, `js/docx.js` | the resumes folder; reading Word files and writing the Excel download |
 | `js/demo.js` | the made-up Gmail and resumes for `?demo` |
 | `js/gen/data.js` | the rules: skills, labels, word patterns, reply templates. Edit them there. |
 | `templates/` | the app's pages. `tools/build.py` turns them into `js/gen/templates.js`, which you don't edit. |
@@ -118,7 +136,7 @@ The pages are the templates in `templates/`. After changing one, build again:
 .venv/bin/python tools/build.py
 ```
 
-Then run the checks. They need Node, and the last one needs Chrome on a Mac (add `nofiles` for browsers that can't save to a file).
+Then run the checks. They need Node, and the last three need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
 
 ```bash
 python3 tests/mail_test.py
@@ -136,8 +154,17 @@ node tests/speed_test.mjs
 node tests/accounts_test.mjs
 ```
 
+```bash
+node tests/storage_test.mjs
+```
+
+```bash
+node tests/pages_test.mjs
+```
+
 `security_test.mjs` repeats the attacks from the December 2026 security check, and `accounts_test.mjs` changes Gmail accounts in real
-Chrome with a pretend Google.
+Chrome with a pretend Google. `storage_test.mjs` makes every kind of change and reads it back, and opens damaged, tampered and half-written
+backups. `pages_test.mjs` checks the long lists.
 
 The site is at <https://payloadprojects.github.io/Start-Chey-Bey/>. A push to `main` publishes it. This repository is public: never put a
 jobs file, resume or password in it.

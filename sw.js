@@ -47,7 +47,7 @@ async function ask(msg) {
   });
 }
 
-function closed(request, text = "Open Start-Chey-Bey first: your jobs file is read by that tab.", status = 503) {
+function closed(request, text = "Open Start-Chey-Bey first: your jobs are read by that tab.", status = 503) {
   if (request.mode !== "navigate") return new Response(JSON.stringify({ error: text }), { status, headers: { ...SAFE, "Content-Type": "application/json" } });
   return new Response(`<!doctype html><meta charset="utf-8"><title>Start-Chey-Bey</title><body style="font:15px/1.5 system-ui;margin:60px auto;max-width:420px;text-align:center">
 <p>${text}</p><p><a href="${ROOT}" target="_top">Open Start-Chey-Bey</a></p>`, { status, headers: { ...SAFE, "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": VIEW_CSP } });
