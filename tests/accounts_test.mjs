@@ -75,6 +75,7 @@ await set({pick:"abc"}); await ev(`JR.otherAccount()`); await ask(); await click
 // real switch, while a slow check of abc is in flight
 await set({slow:700}); await ev(`const f=document.getElementById("app").contentWindow; const r=await f.fetch(new URL("app/process",location.href),{method:"POST",headers:{"X-Requested-With":"fetch"}}); return r.status`);
 await ev(`JR.otherAccount()`); await ask(); await click("Start new jobs for 123"); await sleep(1500); await inApp(); await set({slow:0}); await inAs("123");
+await ev(`document.getElementById("strip-x").click()`); await sleep(300); await strip("only in this browser");  // no backup folder yet: it keeps saying so
 assert.deepEqual(await ev("return window.asked.at(-1)"),["","123@gmail.com"]); s=await slots(); pure(s["123"],"123","abc"); pure(s.abc,"abc","123"); console.log("4 switched; both pure");
 await ev(`JR.pickBackup()`); await strip("already holds abc@gmail.com's backup"); pure(await folder("abc"),"abc","123"); await ev(`document.getElementById("strip-x").click()`);
 await set({pick:"123"}); await ev(`JR.pickBackup()`); await strip("Backup made in 123"); pure(await folder("123"),"123","abc"); console.log("5 123 can't back up into abc's folder, and gets its own");
