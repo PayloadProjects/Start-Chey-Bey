@@ -40,7 +40,7 @@
     <script id="nav-stamps" type="application/json">{{ nav_stamps|tojson }}</script>
     <div class="sidebar-foot">
       {% if settings.test_recipient %}
-      <div class="mode" data-tip="Test mode: replies go only to {{ settings.test_recipient }}"><span class="dot" style="background:#f79009"></span><div class="nl"><b>Test mode</b>Replies go only to <span class="addr">{{ settings.test_recipient }}</span></div></div>
+      <div class="mode" data-tip="Test mode: replies go only to {{ settings.test_recipient }}"><span class="dot" style="background:#f79009"></span><div class="nl"><b>Test mode</b>Replies go only to <span class="addr" title="{{ settings.test_recipient }}">{{ settings.test_recipient }}</span></div></div>
       {% else %}
       <div class="mode" data-tip="Live: replies go to recruiters"><span class="dot" style="background:#12b76a"></span><div class="nl"><b>Live</b>Replies go to recruiters</div></div>
       {% endif %}

@@ -67,7 +67,9 @@ o += ("</script>\n    <div class=\"sidebar-foot\">\n      ");
 if (R.truth(R.get(c.settings, "test_recipient"))) {
 o += ("\n      <div class=\"mode\" data-tip=\"Test mode: replies go only to ");
 o += R.out(R.get(c.settings, "test_recipient"));
-o += ("\"><span class=\"dot\" style=\"background:#f79009\"></span><div class=\"nl\"><b>Test mode</b>Replies go only to <span class=\"addr\">");
+o += ("\"><span class=\"dot\" style=\"background:#f79009\"></span><div class=\"nl\"><b>Test mode</b>Replies go only to <span class=\"addr\" title=\"");
+o += R.out(R.get(c.settings, "test_recipient"));
+o += ("\">");
 o += R.out(R.get(c.settings, "test_recipient"));
 o += ("</span></div></div>\n      ");
 } else {
