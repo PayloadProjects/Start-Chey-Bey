@@ -1,0 +1,373 @@
+// What happens to each job: an email becomes a job to review, you approve or skip it, and so on.
+// The browser version of app/pipeline.py and app/store.py. Everything lives in `db`, a plain object that
+// store.js reads from and writes to your jobs file. Nothing here touches the page, Gmail or the disk directly.
+import { DEFAULT_SUB_COLUMNS, EDITABLE, RX } from "./gen/data.js";
+import * as ex from "./extract.js";
+import * as ts from "./techstack.js";
+import { rank } from "./matching.js";
+import { noEmoji, render, tailorPrompt, Templates } from "./reply.js";
+import { formatEmailDate, hex, match, now, strip, splitlines, words } from "./py.js";
+
+export const DB_VERSION = 1;
+export const DEFAULT_SETTINGS = { gmail_address: "", candidate_name: "", candidate_phone: "", candidate_email: "",
+  test_mode: true, test_recipient: "", send_enabled: false, days_back: 30, auto_check: true, auto_check_seconds: 60 };
+/** An empty jobs file. */
+export const newDb = () => ({ app: "job-replies", version: DB_VERSION, saved: "", settings: { ...DEFAULT_SETTINGS },
+  emails: {}, submissions: [], notes: [], kv: {}, resumes: {}, gmail_seen: {}, bodies: {} });
+/** Checks a file you opened is a jobs file, and fills in anything an older version didn't have. */
+export function readDb(text) {
+  let db;
+  try { db = JSON.parse(text); } catch { throw new Error("That file isn't a Start-Chey-Bey jobs file (it isn't readable JSON)."); }
+  if (!db || db.app !== "job-replies" || typeof db.emails !== "object") throw new Error("That file isn't a Start-Chey-Bey jobs file.");
+  if (db.version > DB_VERSION) throw new Error("That jobs file was made by a newer version of the app. Reload this page to update it.");
+  return { ...newDb(), ...db, settings: { ...DEFAULT_SETTINGS, ...db.settings } };
+}
+
+const SUB_FIELDS = ["date", "dl_shared", "recruiter", "job_id_location", "client", "vendor_company", "vendor_name", "email", "phone"];
+const CUSTOM_KEY = /^c_[0-9a-f]{6,12}$/;
+const REFRESHABLE = ["job_title", "end_client", "location", "work_mode", "employment_type", "duration", "pay_rate", "visa_requirements", "experience"];
+export const TYPED = { pending_review: "This job is already in your list.", sent: "You already applied to this job.",
+  drafted: "You already applied to this job.", rejected: "You marked this job as not applying." };
+export class AlreadyAdded extends Error {
+  constructor(id, status) { super(TYPED[status] || "This job was already added."); this.id = id; this.status = status; }
+}
+const CORRECTABLE = ["employment_type", "duration"];  // a re-read of the whole email may also correct these
+const gmailLink = id => "https://mail.google.com/mail/u/0/#search/" + encodeURIComponent("rfc822msgid:" + strip(id, "<>"));
+export const emailId = async e => (await hex("SHA-1", e.message_id_header || e.from + e.subject + e.date)).slice(0, 16);
+
+export class Pipeline {
+  /** changed: called after every change, so the file gets saved. */
+  constructor(db, changed = () => {}) {
+    this.db = db; this.changed = changed; this.templates = new Templates(db);
+    this.resumes = [];  // read from your folder: {id, name, text}
+    this.scores = new Map();
+    this.updateOwn();
+  }
+  get settings() { return this.db.settings; }
+  updateOwn() { const s = this.settings; ex.setOwnAddresses([s.gmail_address, s.candidate_email, s.test_recipient]); }
+
+  // ---------- rows ----------
+  get(id) { return Object.hasOwn(this.db.emails, id) ? this.db.emails[id] : null; }
+  save(id, values) {
+    const row = this.db.emails[id] ||= { message_id: id };
+    Object.assign(row, values, { updated: now() });
+    this.changed();
+    return row;
+  }
+  byStatus(...statuses) {  // in the order the Mac app's database gives them
+    return Object.values(this.db.emails).filter(r => statuses.includes(r.status))
+      .sort((a, b) => (b.received || "") > (a.received || "") ? 1 : (b.received || "") < (a.received || "") ? -1 : 0);
+  }
+  need(id, status) {
+    const item = this.get(id);
+    if (!item || (status && item.status !== status)) throw new Error(status ? "This email is not waiting for review." : "Job not found.");
+    return item;
+  }
+
+  // ---------- resumes ----------
+  /** The resumes found in the folder. Waiting jobs get the one that fits best now. Returns how many changed. */
+  setResumes(list) {
+    this.resumes = list; this.scores.clear();
+    return this.rescorePending();
+  }
+  resumeFor(item) {
+    if (!item.resume_path) return null;
+    const file = item.resume_path.split("/").pop();
+    const r = this.resumes.find(r => r.id === item.resume_path) || this.resumes.find(r => r.id.split("/").pop() === file);
+    if (r) return r;
+    const known = this.db.resumes[item.resume_path];
+    return { id: item.resume_path, name: (known && known.name) || file.replace(/\.\w+$/, ""), missing: true };
+  }
+  scoreAll(stack, title = "", jd = "", key = "") {
+    if (!key) return rank(stack, this.resumes, title, jd);
+    const sig = JSON.stringify([stack, title]), hit = this.scores.get(key);  // remembered per job: the page asks on every redraw
+    if (hit && hit.sig === sig) return hit.rows;
+    const rows = rank(stack, this.resumes, title, jd);
+    this.scores.set(key, { sig, rows });
+    return rows;
+  }
+  scoresFor(item) { const j = item.job || {}; return this.scoreAll(item.tech_stack || {}, j.job_title, j.job_description, item.message_id); }
+  /** The match %, the missing skills and the attached resume for a job. */
+  withResume(stack, r) {
+    const [coverage, missing] = ts.coverage(stack, r && !r.missing ? r.text : "");
+    return { resume_path: r ? r.id : "", coverage, missing };
+  }
+  rescorePending() {
+    let n = 0;
+    if (!this.resumes.length) return 0;
+    for (const item of this.byStatus("pending_review")) {
+      const current = this.resumeFor(item), keep = current && !current.missing && item.resume_manual;
+      const best = keep ? current : this.resumes.find(r => r.id === this.scoresFor(item)[0].id);
+      const next = this.withResume(item.tech_stack || {}, best);
+      if (next.resume_path !== item.resume_path || next.coverage !== item.coverage || String(next.missing) !== String(item.missing)) {
+        if (next.resume_path !== item.resume_path) n++;
+        this.save(item.message_id, { ...next, resume_manual: keep ? item.resume_manual : "" });
+      }
+    }
+    return n;
+  }
+  chooseResume(id, resumeId) {
+    const item = this.need(id, "pending_review"), r = this.resumes.find(x => x.id === resumeId);
+    if (!r) throw new Error("That resume isn't in your folder.");
+    this.save(id, { ...this.withResume(item.tech_stack, r), resume_manual: "1" });
+  }
+  prompt(id) {
+    const item = this.need(id), r = this.resumeFor(item);
+    return tailorPrompt(item.job, item.tech_stack || {}, r && !r.missing ? r.text : "");
+  }
+
+  // ---------- new jobs ----------
+  /** One email from Gmail. Returns {outcome: "queued" | "skipped" | "seen" | "error", reason, job}. */
+  async addEmail(email) {
+    const id = email.id || await emailId(email);
+    if (this.get(id)) return { outcome: "seen" };
+    try {
+      const job = ex.parseEmail(email);
+      if (!job.is_job_opportunity) {  // only the id and the reason are kept, so the file stays small
+        this.save(id, { status: "skipped", error: "Skipped: " + job.skip_reason });
+        return { outcome: "skipped", reason: job.skip_reason };
+      }
+      this.queue(id, email, job);
+      return { outcome: "queued", job: { id, title: job.job_title || email.subject,
+        from: job.recruiter_company || job.recruiter_name || email.from.replace(/\s*<.*/, "") } };
+    } catch (e) {
+      console.error(e);
+      this.save(id, { status: "error", subject: email.subject, received: email.date, error: String(e.message).slice(0, 2000) });
+      return { outcome: "error" };
+    }
+  }
+  queue(id, email, job, source = "email", sharedBy = "") {
+    const chat = source === "chat", template = chat ? this.templates.get("apply") : this.templates.pickForNewEmail();
+    const [subject, reply] = render(email.subject, job, template.body, this.settings);
+    const stack = ts.detect(`${job.job_title}\n${job.job_description}`);
+    const best = this.resumes.length ? this.resumes.find(r => r.id === this.scoreAll(stack, job.job_title, job.job_description)[0].id) : null;
+    const { body, id: _, ...original } = email;
+    if (!chat) this.db.bodies[id] = body || "";  // the whole text, while the job waits, so better rules can read it again
+    this.save(id, { gmail_link: email.message_id_header ? gmailLink(email.message_id_header) : "", received: email.date, sender: email.from,
+      subject: email.subject, status: "pending_review", original, job, reply_to: chat ? email.to_guess : job.recruiter_email,
+      reply_subject: chat ? this.newSubject(job) : subject, reply_body: reply, template_id: template.id, tech_stack: stack,
+      ...this.withResume(stack, best), source, shared_by: sharedBy, read_at: null });
+  }
+  newSubject(job) {
+    const me = this.settings.candidate_name;
+    return `Application for ${job.job_title || "the open role"}` + (me ? ` – ${me}` : "");
+  }
+  /** A job description pasted from Google Chat. Returns its id. */
+  async addFromChat(text, sharedBy = "") {
+    text = (text || "").replace(/\r\n/g, "\n").trim();
+    if (text.length < 40) throw new Error("Paste the whole job description (it looks too short).");
+    if (!sharedBy.trim()) { const m = match(RX.pipeline_CHAT_HEADER, text); sharedBy = m ? m[1] : ""; }
+    const id = "chat-" + (await hex("SHA-1", text.replace(/\s+/g, " ").toLowerCase())).slice(0, 16), old = this.get(id);
+    if (old && old.status === "deleted") delete this.db.emails[id];
+    else if (old) throw new AlreadyAdded(id, old.status);
+    const first = splitlines(text).map(l => strip(l, " *#:-")).find(Boolean) || "", addrs = ex.addressesIn(text), to = addrs[0] || "";
+    const email = { id, from: "", reply_to: "", subject: first.slice(0, 150), date: formatEmailDate(), body: text, message_id_header: "",
+      references: "", to_guess: to, emails_found: addrs, shared_by: sharedBy };
+    const job = ex.parseEmail(email);
+    job.recruiter_email = to;
+    job.recruiter_name = ex.nameFromAddress(to);
+    job.recruiter_company = ex.companyFromDomain(to) || job.recruiter_company;
+    job.recruiter_phone = ex.phoneNear(text, to);
+    this.queue(id, email, job, "chat", sharedBy.trim());
+    return id;
+  }
+
+  // ---------- replying ----------
+  /** Where a reply really goes: your test address in test mode. Throws when test mode has no address yet. */
+  recipient(to) {
+    const s = this.settings;
+    if (!s.test_mode) return to;
+    if (!s.test_recipient) throw new Error("Test mode is on but has no test address. Add one in Settings.");
+    return s.test_recipient;
+  }
+  /** Approve a reply: deliver(message, send) puts it in Gmail Drafts, or sends it when sending is on. */
+  async approve(id, subject, body, to, deliver) {
+    const item = this.need(id, "pending_review"), r = this.resumeFor(item);
+    if (this.busy?.has(id)) throw new Error("This reply is already on its way.");
+    if (!r) throw new Error("No resume is attached. Pick your resumes folder on the Resumes page.");
+    if (r.missing) throw new Error(`The resume "${r.name}" isn't in your folder right now. Pick another one, or check the Resumes page.`);
+    to = (to || "").trim();
+    if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) throw new Error("Type a valid email address in To.");
+    subject = noEmoji(subject).replace(/\s+/g, " ").trim(); body = noEmoji(body.replace(/\r\n/g, "\n"));
+    const send = this.settings.send_enabled, message = { to: this.recipient(to), subject, body, original: item.original, resume: r };
+    (this.busy ||= new Set()).add(id);
+    try { await deliver(message, send); } finally { this.busy.delete(id); }
+    delete this.db.bodies[id];
+    this.save(id, { status: send ? "sent" : "drafted", reply_to: to, reply_subject: subject, reply_body: body, replied_at: send ? now() : "" });
+  }
+  reject(id) { this.need(id); delete this.db.bodies[id]; this.save(id, { status: "rejected" }); }
+  /** Where to answer a waiting job that came from a LinkedIn message: the conversation there, or the email. "" for other jobs. */
+  linkedinLink(item) {
+    if (item.source === "chat" || !ex.fromLinkedin(item.sender || "")) return "";
+    return ex.linkedinThread(this.db.bodies[item.message_id] || "") || item.gmail_link || "https://www.linkedin.com/messaging/";
+  }
+  /** You answered on LinkedIn yourself: move the job to Sent. Nothing is emailed. */
+  repliedOnLinkedin(id) {
+    const item = this.get(id);
+    if (!item || item.status !== "pending_review") throw new Error("This job is not waiting for a reply.");
+    if (!this.linkedinLink(item)) throw new Error("This job didn't come from LinkedIn.");
+    delete this.db.bodies[id];
+    this.save(id, { status: "sent", source: "linkedin", reply_to: "", resume_path: "", replied_at: now() });
+  }
+  setDeleted(ids, on) {
+    const [from, to] = on ? ["rejected", "deleted"] : ["deleted", "rejected"];
+    return ids.filter(id => this.get(id)?.status === from && this.save(id, { status: to }));
+  }
+  setRead(ids, read) {
+    for (const id of ids) { const r = this.get(id); if (r && !r.read_at === read) r.read_at = read ? now() : null; }
+    this.changed();
+  }
+
+  // ---------- changing a job ----------
+  useTemplate(id, templateId) {
+    const item = this.need(id, "pending_review"), t = this.templates.get(templateId);
+    if (!t) throw new Error("That template doesn't exist.");
+    const body = render(item.subject, item.job, t.body, this.settings)[1];
+    this.save(id, { reply_body: body, template_id: templateId });
+    return body;
+  }
+  appWritten(item, job, t, me = this.settings) {  // the reply is still exactly as the app wrote it, so it may be rewritten
+    const body = (item.reply_body || "").trim();
+    return [false, true].some(legacy => render(item.subject, job, t.body, me, legacy)[1].trim() === body);
+  }
+  updateDetails(id, fields, byHand = true) {
+    const item = this.need(id), old = item.job, clean = {};
+    for (const [k, v] of Object.entries(fields)) if (EDITABLE.includes(k)) clean[k] = words(String(v)).join(" ");
+    const job = { ...old, ...clean }, changed = {}, row = { job }, t = this.templates.get(item.template_id);
+    if (byHand) job.edited = [...new Set([...old.edited, ...Object.keys(clean).filter(k => clean[k] !== old[k])])];
+    if (item.status === "pending_review" && t) {
+      if (this.appWritten(item, old, t)) row.reply_body = changed.body = render(item.subject, job, t.body, this.settings)[1];
+      if (item.source === "chat" && item.reply_subject === this.newSubject(old)) row.reply_subject = changed.subject = this.newSubject(job);
+    }
+    this.save(id, row);
+    return changed;
+  }
+  changeSkills(id, add = "", remove = "") {
+    const item = this.need(id), same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    let stack = structuredClone(item.tech_stack || {});
+    const edits = structuredClone(item.skill_edits || { added: [], removed: [] });
+    if (add.trim()) {
+      const [cat, name] = ts.place(add);
+      if (!Object.values(stack).flat().some(n => same(n, name))) (stack[cat] ||= []).push(name);
+      edits.removed = edits.removed.filter(n => !same(n, name));
+      if (!edits.added.some(([, n]) => same(n, name))) edits.added.push([cat, name]);
+    }
+    if (remove) {
+      stack = Object.fromEntries(Object.entries(stack).map(([c, n]) => [c, n.filter(x => x !== remove)]).filter(([, n]) => n.length));
+      edits.added = edits.added.filter(([, n]) => n !== remove);
+      if (!edits.removed.includes(remove)) edits.removed.push(remove);
+    }
+    const { coverage, missing } = this.withResume(stack, this.resumeFor(item));
+    this.save(id, { tech_stack: stack, coverage, missing, skill_edits: edits });
+    return { stack, coverage, missing, prompt: this.prompt(id) };
+  }
+  /** Saves Settings. Waiting replies you haven't edited are written again with the new name, phone and email. */
+  saveSettings(values) {
+    const before = { ...this.settings };
+    Object.assign(this.settings, values);
+    this.updateOwn();
+    for (const item of this.byStatus("pending_review")) {
+      const t = this.templates.get(item.template_id);
+      if (!t || !this.appWritten(item, item.job, t, before)) continue;
+      item.reply_body = render(item.subject, item.job, t.body, this.settings)[1];
+      if (item.source === "chat" && before.candidate_name !== this.settings.candidate_name
+          && item.reply_subject.startsWith(`Application for ${item.job.job_title || "the open role"}`)) item.reply_subject = this.newSubject(item.job);
+    }
+    this.changed();
+  }
+
+  // ---------- people who share jobs in chat ----------
+  setSharedBy(id, name) { const r = this.need(id); r.shared_by = name.trim(); this.changed(); }
+  renameSharer(old, name) {
+    const rows = Object.values(this.db.emails).filter(r => r.source === "chat" && (r.shared_by || "") === old);
+    rows.forEach(r => { r.shared_by = name.trim(); });
+    this.changed();
+    return rows.length;
+  }
+
+  // ---------- submissions ----------
+  submissions() { return this.db.submissions.map(({ extra, ...r }) => ({ ...r, ...extra })); }
+  markSubmission(id) {
+    const item = this.get(id);
+    if (!item || !["sent", "drafted"].includes(item.status)) throw new Error("Only a job you replied to can be marked as a submission.");
+    if (this.db.submissions.some(r => r.message_id === id)) return;
+    const j = item.job, m = RX.pipeline_JOB_ID.exec(`${item.subject}\n${j.job_description}`), d = new Date();
+    this.db.submissions.push({ message_id: id, date: [d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("/") + "/" + d.getFullYear(),
+      dl_shared: "", recruiter: j.recruiter_name, job_id_location: [m ? m[1] : "", j.location].filter(Boolean).join(" / "), client: j.end_client,
+      vendor_company: j.recruiter_company, vendor_name: j.recruiter_name, email: j.recruiter_email || item.reply_to || "", phone: j.recruiter_phone,
+      created: now() });
+    this.changed();
+  }
+  unmarkSubmission(id) { this.db.submissions = this.db.submissions.filter(r => r.message_id !== id); this.changed(); }
+  updateSubmission(id, fields) {
+    const r = this.db.submissions.find(x => x.message_id === id);
+    if (!r) throw new Error("That submission is gone.");
+    for (const [k, v] of Object.entries(fields)) {
+      if (SUB_FIELDS.includes(k)) r[k] = v;
+      else if (CUSTOM_KEY.test(k)) (r.extra ||= {})[k] = v;
+    }
+    this.changed();
+  }
+  layout(cols = this.db.kv.submission_layout) {
+    const builtin = Object.fromEntries(DEFAULT_SUB_COLUMNS), out = [], seen = new Set();
+    for (const c of Array.isArray(cols) ? cols : []) {
+      const key = String(c?.key ?? "");
+      if (seen.has(key) || !(Object.hasOwn(builtin, key) || CUSTOM_KEY.test(key))) continue;
+      seen.add(key);
+      out.push({ key, label: builtin[key] || words(String(c.label || "")).join(" ").slice(0, 60) || "New column", custom: !builtin[key],
+        hidden: !!c.hidden, width: Number(c.width) ? Math.max(60, Math.min(Math.trunc(c.width), 900)) : null });
+    }
+    DEFAULT_SUB_COLUMNS.forEach(([key, label], i) => {  // a built-in column can't be lost
+      if (!seen.has(key)) out.splice(Math.min(i, out.length), 0, { key, label, custom: false, hidden: false, width: null });
+    });
+    return out;
+  }
+  saveLayout(cols) {
+    const layout = this.db.kv.submission_layout = this.layout(cols), kept = new Set(layout.filter(c => c.custom).map(c => c.key));
+    for (const r of this.db.submissions) for (const k of Object.keys(r.extra || {})) if (!kept.has(k)) delete r.extra[k];
+    this.changed();
+    return layout;
+  }
+
+  // ---------- notes ----------
+  notes() { return [...this.db.notes].sort((a, b) => a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : b.id - a.id); }
+  addNote(title, body, messageId) {
+    const id = this.db.kv.last_note = Math.max(this.db.kv.last_note || 0, ...this.db.notes.map(n => n.id)) + 1, t = now();
+    this.db.notes.push({ id, title, body, message_id: messageId || null, created: t, updated: t });
+    this.changed();
+    return id;
+  }
+  updateNote(id, title, body, messageId) {
+    const n = this.db.notes.find(x => x.id === id);
+    if (!n) throw new Error("That note is gone.");
+    Object.assign(n, { title, body, message_id: messageId || null, updated: now() });
+    this.changed();
+  }
+  deleteNote(id) { this.db.notes = this.db.notes.filter(n => n.id !== id); this.changed(); }
+
+  // ---------- after an update to the rules ----------
+  /** Reads the waiting jobs again with the current rules: fills empty details, finds skills again. Your own edits stay. */
+  refresh() {
+    for (const item of this.byStatus("pending_review")) {
+      const job = item.job, o = item.original || {};
+      if (item.source !== "chat" && !job.edited.length && ex.notAJobReason(item.subject || "", job.job_description || "", item.sender || "")) {
+        delete this.db.bodies[item.message_id];
+        this.save(item.message_id, { status: "skipped" });
+        continue;
+      }
+      const whole = this.db.bodies[item.message_id] || "", fields = {};
+      const fresh = ex.parseEmail({ subject: o.subject || item.subject || "", body: whole || job.job_description, from: item.sender || "", reply_to: whole ? o.reply_to : "" });
+      for (const k of REFRESHABLE) {
+        const fix = whole && CORRECTABLE.includes(k);
+        if (!job.edited.includes(k) && fresh[k] !== job[k] && (fix || (fresh[k] && !job[k]))) fields[k] = fresh[k];
+      }
+      if (Object.keys(fields).length) this.updateDetails(item.message_id, fields, false);
+      const edits = item.skill_edits || { added: [], removed: [] }, gone = new Set(edits.removed.map(n => n.toLowerCase()));
+      const stack = Object.fromEntries(Object.entries(ts.detect(`${item.job.job_title}\n${item.job.job_description}`))
+        .map(([c, n]) => [c, n.filter(x => !gone.has(x.toLowerCase()))]).filter(([, n]) => n.length));
+      for (const [c, n] of edits.added) if (!Object.values(stack).flat().some(x => x.toLowerCase() === n.toLowerCase())) (stack[c] ||= []).push(n);
+      if (JSON.stringify(stack) !== JSON.stringify(item.tech_stack)) this.save(item.message_id, { tech_stack: stack });
+    }
+    this.rescorePending();
+  }
+}
