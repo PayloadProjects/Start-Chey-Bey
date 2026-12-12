@@ -23,6 +23,9 @@ let own = new Set();
 export const setOwnAddresses = list => { own = new Set(list.filter(Boolean).map(a => a.toLowerCase())); };
 export const ownAddresses = () => own;
 
+/** Reading takes longer and longer on a huge email, or one with thousands of blank lines, and one made that way on purpose
+    could freeze the tab. No real job email is this long. */
+export const tame = (t, max = 50000) => t.replace(/\s{200,}/g, r => r.slice(0, 200)).slice(0, max).toWellFormed();
 const plain = t => t.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(SYMBOLS, "");
 export const clean = v => strip(v.replace(SYMBOLS, "").replace(/\s+/g, " "), " \t:-–*•⦁|").slice(0, 200);
 

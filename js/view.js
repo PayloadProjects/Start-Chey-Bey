@@ -44,7 +44,7 @@ const f = {
     throw new Error("selectattr test " + test);
   }),
   sort: (v, { attribute, reverse }) => [...v].sort((a, b) => (reverse ? -1 : 1) * (a[attribute] - b[attribute])),  // keeps the order of ties
-  urlencode: v => encodeURIComponent(text(v)).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%2F/g, "/"),
+  urlencode: v => encodeURIComponent(text(v).toWellFormed()).replace(/[!'()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase()).replace(/%2F/g, "/"),
   safe: v => new Safe(text(v)),
   tojson: v => new Safe(JSON.stringify(v).replace(/[<>&'\u2028\u2029]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"))),
   hue: v => [...(v || "x")].reduce((n, c) => n + c.codePointAt(0), 0) * 37 % 360,

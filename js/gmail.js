@@ -1,7 +1,7 @@
 // Gmail from the browser: sign-in with Google, reading new emails, saving drafts and sending.
 // The browser version of app/mail.py and app/poller.py. Google gives this tab a key that lasts about an hour. It is
 // kept in memory only: never in the jobs file, never on disk. It can read emails and write drafts or send; not delete.
-import { automatedSender } from "./extract.js";
+import { automatedSender, tame } from "./extract.js";
 import { unescapeHtml } from "./py.js";
 import { emailId } from "./pipeline.js";
 
@@ -147,10 +147,27 @@ export function decodeHeader(v) {
   }).split(/\s+/).filter(Boolean).join(" ");
 }
 /** An email that only has a formatted version, as plain text (table cells stay apart with a tab). */
-export const htmlToText = html => unescapeHtml(html
-  .replace(/<(script|style)[^]*?<\/\1>/gi, "")
-  .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>|<\/li>|<\/h\d>/gi, "\n").replace(/<\/t[dh]>/gi, "\t").replace(/<[^>]+>/g, "")
-  .replace(/\n\s*\n+/g, "\n\n").replace(/[ \t]+\n/g, "\n"));
+export function htmlToText(html) {
+  html = tame(html, 1e6);
+  const end = html.lastIndexOf(">") + 1;  // a "<" after the last ">" isn't a tag; looking for its end again and again is slow
+  return unescapeHtml((noTags(withoutCode(html.slice(0, end))) + html.slice(end)).replace(/\n\s*\n+/g, "\n\n").replace(/[ \t]+\n/g, "\n"));
+}
+const noTags = html => html
+  .replace(/<br\s*\/?>|<\/p>|<\/div>|<\/tr>|<\/li>|<\/h\d>/gi, "\n").replace(/<\/t[dh]>/gi, "\t").replace(/<[^>]+>/g, "");
+/** Without its <script> and <style> parts. */
+function withoutCode(html) {
+  const open = /<(script|style)/gi, never = new Set();
+  let out = "", at = 0;
+  for (let m; (m = open.exec(html));) {
+    const kind = m[1].toLowerCase(), close = new RegExp(`</${kind}>`, "gi");
+    if (never.has(kind)) continue;
+    close.lastIndex = open.lastIndex;
+    if (!close.exec(html)) { never.add(kind); continue; }
+    out += html.slice(at, m.index);
+    at = open.lastIndex = close.lastIndex;
+  }
+  return out + html.slice(at);
+}
 
 /** A Gmail API message -> the fields the app uses (the same ones app/mail.py makes). */
 export function toEmail(msg) {
@@ -164,9 +181,10 @@ export function toEmail(msg) {
     const text = decodeText(b64bytes(p.body.data), /charset="?([^";\s]+)/i.exec(type)?.[1]);
     (p.mimeType === "text/plain" ? plain : html).push(text);
   })(msg.payload);
-  return { from: head.from || "", reply_to: head["reply-to"] || "", subject: head.subject || "", message_id_header: head["message-id"] || "",
+  const short = k => tame(head[k] || "", 1000);
+  return { from: short("from"), reply_to: short("reply-to"), subject: short("subject"), message_id_header: head["message-id"] || "",
     references: head.references || "", date: head.date || new Date(Number(msg.internalDate) || Date.now()).toUTCString(),
-    thread_id: msg.threadId || "", body: plain.length ? plain.join("\n") : htmlToText(html.join("\n")) };
+    thread_id: msg.threadId || "", body: tame(plain.length ? plain.join("\n") : htmlToText(html.join("\n"))) };
 }
 
 // ---------- Writing a message ----------

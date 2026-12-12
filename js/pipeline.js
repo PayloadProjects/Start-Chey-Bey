@@ -14,13 +14,35 @@ export const DEFAULT_SETTINGS = { gmail_address: "", candidate_name: "", candida
 /** An empty jobs file. */
 export const newDb = () => ({ app: "job-replies", version: DB_VERSION, saved: "", settings: { ...DEFAULT_SETTINGS },
   emails: {}, submissions: [], notes: [], kv: {}, resumes: {}, gmail_seen: {}, bodies: {} });
+/** One plain email address: no names, lists or spaces, so a reply can never go to a second person. */
+export const ADDRESS = /^[^\s@<>,;:"\x00-\x1f\x7f]+@[^\s@<>,;:"\x00-\x1f\x7f]+\.[^\s@<>,;:"\x00-\x1f\x7f]+$/;
+const JOB_ID = /^(?:chat-)?[0-9a-f]{16}$/;  // every id the app makes looks like this
+const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
+/** A jobs file may come from someone else. Test mode is off only if the file clearly says so, and links only go where the app puts them. */
+function checked(db) {
+  const odd = what => { throw new Error(`That jobs file has ${what} this app never writes, so it wasn't opened. Use a copy you saved yourself.`); };
+  for (const k of ["emails", "kv", "resumes", "gmail_seen", "bodies", "settings"]) if (!isObject(db[k])) odd(`a "${k}" part`);
+  for (const k of ["submissions", "notes"]) if (!Array.isArray(db[k]) || !db[k].every(isObject)) odd(`a "${k}" part`);
+  for (const [id, row] of Object.entries(db.emails)) {
+    if (!JOB_ID.test(id) || !isObject(row)) odd("a job");
+    row.message_id = id;
+    if (row.gmail_link && !String(row.gmail_link).startsWith("https://mail.google.com/")) row.gmail_link = "";
+  }
+  for (const [id, body] of Object.entries(db.bodies)) db.bodies[id] = ex.tame(String(body));
+  const s = db.settings, between = (v, low, high, or) => Math.max(low, Math.min(high, Math.trunc(v) || or));
+  for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) if (typeof v === "string" && typeof s[k] !== "string") s[k] = v;
+  s.test_mode = s.test_mode !== false; s.send_enabled = s.send_enabled === true; s.auto_check = s.auto_check !== false;
+  if (!ADDRESS.test(s.test_recipient)) s.test_recipient = "";
+  s.days_back = between(s.days_back, 1, 90, 30); s.auto_check_seconds = between(s.auto_check_seconds, 30, 3600, 60);
+  return db;
+}
 /** Checks a file you opened is a jobs file, and fills in anything an older version didn't have. */
 export function readDb(text) {
   let db;
   try { db = JSON.parse(text); } catch { throw new Error("That file isn't a Start-Chey-Bey jobs file (it isn't readable JSON)."); }
   if (!db || db.app !== "job-replies" || typeof db.emails !== "object") throw new Error("That file isn't a Start-Chey-Bey jobs file.");
   if (db.version > DB_VERSION) throw new Error("That jobs file was made by a newer version of the app. Reload this page to update it.");
-  return { ...newDb(), ...db, settings: { ...DEFAULT_SETTINGS, ...db.settings } };
+  return checked({ ...newDb(), ...db, settings: { ...DEFAULT_SETTINGS, ...db.settings } });
 }
 
 const SUB_FIELDS = ["date", "dl_shared", "recruiter", "job_id_location", "client", "vendor_company", "vendor_name", "email", "phone"];
@@ -154,7 +176,7 @@ export class Pipeline {
   }
   /** A job description pasted from Google Chat. Returns its id. */
   async addFromChat(text, sharedBy = "") {
-    text = (text || "").replace(/\r\n/g, "\n").trim();
+    text = ex.tame((text || "").replace(/\r\n/g, "\n").trim());
     if (text.length < 40) throw new Error("Paste the whole job description (it looks too short).");
     if (!sharedBy.trim()) { const m = match(RX.pipeline_CHAT_HEADER, text); sharedBy = m ? m[1] : ""; }
     const id = "chat-" + (await hex("SHA-1", text.replace(/\s+/g, " ").toLowerCase())).slice(0, 16), old = this.get(id);
@@ -176,8 +198,8 @@ export class Pipeline {
   /** Where a reply really goes: your test address in test mode. Throws when test mode has no address yet. */
   recipient(to) {
     const s = this.settings;
-    if (!s.test_mode) return to;
-    if (!s.test_recipient) throw new Error("Test mode is on but has no test address. Add one in Settings.");
+    if (s.test_mode === false) return to;
+    if (!ADDRESS.test(s.test_recipient)) throw new Error("Test mode is on but has no test address. Add one in Settings.");
     return s.test_recipient;
   }
   /** Approve a reply: deliver(message, send) puts it in Gmail Drafts, or sends it when sending is on. */
@@ -187,7 +209,7 @@ export class Pipeline {
     if (!r) throw new Error("No resume is attached. Pick your resumes folder on the Resumes page.");
     if (r.missing) throw new Error(`The resume "${r.name}" isn't in your folder right now. Pick another one, or check the Resumes page.`);
     to = (to || "").trim();
-    if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to)) throw new Error("Type a valid email address in To.");
+    if (!ADDRESS.test(to)) throw new Error("Type a valid email address in To.");
     subject = noEmoji(subject).replace(/\s+/g, " ").trim(); body = noEmoji(body.replace(/\r\n/g, "\n"));
     const send = this.settings.send_enabled, message = { to: this.recipient(to), subject, body, original: item.original, resume: r };
     (this.busy ||= new Set()).add(id);

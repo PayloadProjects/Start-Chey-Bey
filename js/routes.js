@@ -3,14 +3,14 @@
 // {status, headers, body}; the pages are drawn from the same templates as the Mac app (see view.js).
 import { STATES } from "./gen/data.js";
 import { PLACEHOLDERS } from "./reply.js";
-import { AlreadyAdded } from "./pipeline.js";
+import { ADDRESS, AlreadyAdded } from "./pipeline.js";
 import { epochMs, renderPage } from "./view.js";
 import { now } from "./py.js";
 import * as vendors from "./vendors.js";
 
 const NOBODY = "Not set";
 const VIEWS = ["review", "chat", "sent", "submissions", "notes", "templates", "resumes", "skipped", "vendors", "settings"];
-const html = body => ({ status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body });
+const html = (body, nonce) => ({ status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body, nonce });
 const json = (data, status = 200) => ({ status, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 const go = (query, hash = "") => ({ status: 303, location: "/" + (query ? "?" + new URLSearchParams(query) : "") + hash });
 const notFound = () => ({ status: 404, headers: { "Content-Type": "text/plain" }, body: "Not found" });
@@ -39,13 +39,19 @@ export class Routes {
   /** app: the Pipeline. host: what only the page can do (Gmail, files): see main.js. base/origin: the app's address. */
   constructor(app, host, base = "", origin = "") { Object.assign(this, { app, host, base, origin }); }
 
+  /** A page, with a new one-time password for its own scripts (sw.js tells the browser to run no others). */
+  draw(name, context) {
+    const nonce = this.host.nonce?.() || "";
+    return html(renderPage(name, { ...context, csp_nonce: nonce }, this.base, this.origin), nonce);
+  }
+
   async handle(req) {
     const path = req.path, file = /^\/resumes\/(.+)\/(\w+)$/.exec(path);  // a resume in a subfolder has "/" in its id
     const parts = file ? ["resumes", decodeURIComponent(file[1]), file[2]] : path.split("/").slice(1).map(decodeURIComponent);
     if (req.method === "GET") {
       if (path === "/" || path === "") return this.page(req.query);
       if (path === "/api/live") return json(this.live(Number(req.query.get("since")) || 0));
-      if (path === "/chat/quick") return html(renderPage("chat_quick.html", {}, this.base, this.origin));
+      if (path === "/chat/quick") return this.draw("chat_quick.html", {});
       if (path === "/export.xlsx") return this.host.excel();
       if (parts[0] === "item" && parts[2] === "prompt") return this.app.get(parts[1]) ? { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: this.app.prompt(parts[1]) } : notFound();
       if (parts[0] === "resumes" && parts[2] === "file") return await this.host.resumeFile(parts[1]) || notFound();
@@ -148,7 +154,7 @@ export class Routes {
   saveSettings(form) {
     const s = { test_mode: !!form.test_mode, send_enabled: !!form.send_enabled, auto_check: !!form.auto_check };
     for (const k of ["candidate_name", "candidate_phone", "candidate_email", "test_recipient"]) s[k] = String(form[k] || "").replace(/\s+/g, " ").trim();
-    if (s.test_recipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.test_recipient)) throw new Error("The test address isn't a valid email address. Nothing was saved.");
+    if (s.test_recipient && !ADDRESS.test(s.test_recipient)) throw new Error("The test address isn't a valid email address. Nothing was saved.");
     if (s.test_mode && !s.test_recipient) throw new Error("Test mode needs a test address. Nothing was saved.");
     s.days_back = Math.max(1, Math.min(90, Math.trunc(form.days_back) || 30));
     s.auto_check_seconds = Math.max(30, Math.min(3600, Math.trunc(form.auto_check_seconds) || 60));
@@ -226,7 +232,7 @@ export class Routes {
     if (noteId === null && notes.length) noteId = notes[0].id;
     const subs = app.submissions(), stamps = this.stamps(), shared = app.byStatus("pending_review", "sent", "drafted", "rejected");
     const test = s.test_mode ? s.test_recipient || "nobody yet: add a test address in Settings" : "";
-    return html(renderPage("queue.html", {
+    return this.draw("queue.html", {
       view, by, nobody: NOBODY, pending, all_pending: [...when.keys()], only: only.size ? only : null,
       counts: { review: email.length, chat: chat.length }, unread: this.unread(stamps), people: this.people(), sent, notes,
       nav_stamps: { ...stamps, sent: sent.map(d => epochMs(d.updated) || 0), subs: subs.map(r => epochMs(r.date, r.created) || 0) },
@@ -237,6 +243,6 @@ export class Routes {
       placeholders: PLACEHOLDERS, errors: app.byStatus("error").slice(0, 20), live_seq: this.host.seq(),
       settings: { send_enabled: s.send_enabled, test_recipient: test }, vendor_data: view === "vendors" ? vendors.build(app) : null,
       config: s, ...(["resumes", "settings"].includes(view) ? this.host.pageInfo() : {}),
-    }, this.base, this.origin));
+    });
   }
 }

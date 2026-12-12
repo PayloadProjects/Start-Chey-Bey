@@ -83,6 +83,7 @@ async function allowFolder() {
 // ---------- What the app's pages need from this one (see Routes) ----------
 const resume = id => S.app.resumes.find(r => r.id === id);
 const host = {
+  nonce: () => crypto.randomUUID(),
   seq: () => S.checker.seq,
   status: since => S.checker.status(since),
   checkGmail() {
@@ -96,7 +97,7 @@ const host = {
   pageInfo: () => ({ folder: { name: S.folder?.name || "", ignored: S.folder?.ignored || [] }, resume_rows: S.folder ? S.folder.rows : [], account: auth.address, store_info: S.store.about }),
   renameResume(id, name) {
     name = (name || "").replace(/\s+/g, " ").trim();
-    if (!name || !S.app.db.resumes[id]) throw new Error("Type a name for the resume.");
+    if (!name || !Object.hasOwn(S.app.db.resumes, id)) throw new Error("Type a name for the resume.");
     S.app.db.resumes[id].name = name;
     for (const r of [resume(id), S.folder.rows.find(r => r.id === id)]) if (r) r.name = name;
     S.app.scores.clear(); S.app.changed();
@@ -225,6 +226,8 @@ async function begin() {
 function fail(e) { if (e?.name === "AbortError") return; $("start-error").textContent = e.message || e; $("start-error").hidden = false; }
 const act = fn => async () => { $("start-error").hidden = true; try { await fn(); } catch (e) { fail(e); } };
 
+/** A jobs file you pick by hand may come from somewhere else, so it always starts in test mode. Turn it off in Settings. */
+function startSafe(r) { r.picked = true; if (!r.db.settings.test_mode) { r.db.settings.test_mode = true; r.fresh = true; } }
 async function openFile(handle) {
   const store = new st.FileStore(handle);
   ready = { store, db: readDb(await store.read()) };
@@ -239,7 +242,7 @@ const start = {
   }),
   open: act(async () => {
     if (!st.canUseFiles) return $("pick-db").click();
-    await openFile(await st.pickExisting()); drawStart();
+    await openFile(await st.pickExisting()); startSafe(ready); drawStart();
   }),
   folder: act(async () => {
     if (!st.canUseFiles) return $("pick-folder").click();
@@ -260,7 +263,7 @@ $("pick-db").onchange = act(async () => {
   $("pick-db").value = "";
   if (!f) return;
   const db = readDb(await f.text());
-  ready = { store: new st.BrowserStore(), db }; await ready.store.write(JSON.stringify(db)); await st.remember("file", "browser"); drawStart();
+  ready = { store: new st.BrowserStore(), db }; startSafe(ready); await ready.store.write(JSON.stringify(db)); await st.remember("file", "browser"); drawStart();
 });
 
 function drawStart() {
@@ -275,13 +278,14 @@ function drawStart() {
       <p id="folder-says"></p>
       <div class="btns"><button data-do="folder">${folder ? "Pick another folder" : "Pick the folder"}</button></div></div></div>
     <div class="start-go"><button class="primary" data-do="go" ${ready ? "" : "disabled"}>${folder ? "Start" : "Start without resumes for now"}</button></div>`;
-  $("file-says").textContent = ready ? `${name}: ${has ? has + " jobs" : "ready, no jobs yet"}.`
+  $("file-says").textContent = ready ? `${name}: ${has ? has + " jobs" : "ready, no jobs yet"}.` + (ready.picked ? ` Test mode is on: replies go only to ${ready.db.settings.test_recipient || "your own address"}.` : "")
     : st.canUseFiles ? "One file on your computer that holds your jobs, replies and notes. It saves itself." : "Chrome and Edge can save to a file by themselves. This browser keeps the jobs inside itself, and you save a copy from Settings.";
   $("folder-says").textContent = folder ? `Folder: ${folder}.` : "The folder with your Word resumes. They're read here and never uploaded; only the one you approve goes out, attached to your reply.";
 }
 $("start-body").addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) start[b.dataset.do](); });
 
 async function init() {
+  if (window.top !== window.self) throw new Error("Start-Chey-Bey can't be used inside another website's page. Open it in its own tab.");
   if (!navigator.serviceWorker || !window.isSecureContext) throw new Error("This browser window can't run Start-Chey-Bey. Use Chrome or Edge, in a normal window (not private), at an https address or localhost.");
   if (!DEMO && !await new Promise(ok => navigator.locks.request("job-replies", { ifAvailable: true }, lock => { ok(!!lock); return lock ? new Promise(() => {}) : null; })))
     throw new Error("Start-Chey-Bey is already open in another tab. Use that one, or close it and reload this page.");

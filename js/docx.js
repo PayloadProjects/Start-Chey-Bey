@@ -3,8 +3,15 @@
 const dec = new TextDecoder();
 
 // ---------- Zip (a .docx or .xlsx is a zip of XML files) ----------
+const MAX = 50e6;  // a small zip can unpack to gigabytes, whatever size it claims
 async function inflate(bytes) {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+  const parts = [];
+  let size = 0;
+  for await (const p of new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))) {
+    if ((size += p.length) > MAX) throw new Error("too big to read");
+    parts.push(p);
+  }
+  return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 /** One file out of a zip, as text. "" when it isn't there. */
 export async function unzip(buffer, wanted) {
@@ -16,7 +23,7 @@ export async function unzip(buffer, wanted) {
   for (let n = v.getUint16(end + 10, true); n > 0; n--) {
     const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), len = v.getUint16(p + 28, true);
     if (dec.decode(b.subarray(p + 46, p + 46 + len)) === wanted) {
-      if (full > 50e6) throw new Error("too big to read");
+      if (full > MAX) throw new Error("too big to read");
       const at = v.getUint32(p + 42, true), start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true);
       const data = b.subarray(start, start + size);
       return dec.decode(method ? await inflate(data) : data);
@@ -55,7 +62,7 @@ function rowsOf(table) {
     const row = [];
     for (const tc of kids(tr, "w:tc")) {
       const pr = kid(tc, "w:tcPr"), merge = kid(pr, "w:vMerge"), cell = merge && attr(merge, "w:val") !== "restart" ? above[row.length] || tc : tc;
-      for (let i = Number(attr(kid(pr, "w:gridSpan"), "w:val")) || 1; i > 0; i--) row.push(cell);
+      for (let i = Math.min(63, Number(attr(kid(pr, "w:gridSpan"), "w:val")) || 1); i > 0; i--) row.push(cell);
     }
     return above = row;
   });

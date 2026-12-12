@@ -111,7 +111,7 @@ export function build(app) {
     }
     const company = (sub.vendor_company || j.recruiter_company || "").trim();
     let key = vendorKey(addr, company, name);
-    key = o.merge[key] || key;
+    key = Object.hasOwn(o.merge, key) ? o.merge[key] : key;
     const [title, titleLoc] = splitTitle(j.job_title || d.subject), locText = j.location || titleLoc, loc = parseLocation(locText);
     const status = subs.has(d.message_id) ? "submitted" : STATUS[d.status];
     const resume = status === "applied" || status === "submitted" ? app.resumeFor(d) : null;
@@ -131,7 +131,7 @@ export function build(app) {
     const good = names.find(n => stems.has(squash(n)) && (n.trim().includes(" ") || n.slice(1) !== n.slice(1).toLowerCase()));
     const auto = c.personal ? names[0] || (jobs.find(j => j.vendor === key && j.recruiter) || {}).recruiter || "Personal email"
       : good || (domains[0] && prettyDomain(domains[0])) || names[0] || "Unknown vendor";
-    out.push({ key, name: o.names[key] || auto, auto_name: auto, renamed: key in o.names, domains, personal: c.personal,
+    out.push({ key, name: Object.hasOwn(o.names, key) ? o.names[key] : auto, auto_name: auto, renamed: Object.hasOwn(o.names, key), domains, personal: c.personal,
       merged: Object.keys(o.merge).filter(k => o.merge[k] === key).sort() });
   }
   jobs.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
