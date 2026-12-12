@@ -1,0 +1,12 @@
+# Private files never belong in the public site
+data/
+.env*
+*.docx
+*.pdf
+*.db
+job-replies*.json
+.venv/
+.idea/
+.DS_Store
+__pycache__/
+web/
