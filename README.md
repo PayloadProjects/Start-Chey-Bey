@@ -93,6 +93,9 @@ Two accounts that were mixed in one file before December 2026 can't be told apar
 the Chrome Web Store. It calls `JR.fromChat` in `js/main.js` inside the open tab, so the page listens for no messages and `sw.js` still turns other
 websites away. A job that comes while no jobs are open waits in the browser's memory until one is.
 
+The app links to the setup steps from the start screen, **Add from chat** and Settings. A card on the job pages also offers them, until the shortcut is used once
+or the card is closed (remembered in that browser).
+
 After changing it, raise `version` in `extension/manifest.json` and make the download again:
 
 ```bash

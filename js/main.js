@@ -322,6 +322,7 @@ document.addEventListener("visibilitychange", async () => {  // back from editin
 
 // ---------- Buttons on the app's Settings and Resumes pages ----------
 window.JR = {
+  places: {},  // where you were on each page (see "Each page remembers" in templates/queue.html). Gone when this page loads again, so accounts never share it
   signIn: () => signIn(), otherAccount: () => signIn(true), signOut() { auth.signOut(); S.checker.stop(); reloadIf("settings"); },
   pickResumes: pickFolder,
   async rescan() {
@@ -334,6 +335,7 @@ window.JR = {
       is no message to listen for and another website has no way in. It can only add a job: never reply, or change a setting. */
   async fromChat({ text, by, waited }) {
     if (DEMO || S.elsewhere) return { type: "elsewhere" };
+    try { localStorage.setItem("chatShortcut", "used"); } catch { /* private window */ }  // it's installed: the card with the steps can go
     if (!S.routes || S.leaving || S.saver.stopped) { $("start-job").hidden = false; return { type: "waiting" }; }
     const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || "") }, true)).body);
     if (!ok) { if (waited) note(error, true); return { type: "refused", info: error }; }

@@ -65,14 +65,14 @@
     const h = new URLSearchParams(location.hash.slice(1));
     F.mode = ["companies", "recruiters", "locations"].includes(h.get("mode")) ? h.get("mode") : "companies";
     F.q = h.get("q") || ""; F.status = h.get("status") || ""; F.sort = h.get("sort") || "recent"; F.sel = h.get("sel") || "";
-    F.states = (h.get("st") || "").split(",").filter(Boolean); F.cities = (h.get("city") || "").split("~").filter(Boolean);
+    F.states = (h.get("st") || "").split(",").filter(Boolean); F.cities = (h.get("city") || "").split("~").filter(Boolean); F.shown = +h.get("n") || PAGE;
   }
   function writeHash() {
     const h = new URLSearchParams();
     if (F.mode !== "companies") h.set("mode", F.mode);
     if (F.q) h.set("q", F.q); if (F.status) h.set("status", F.status); if (F.sort !== "recent") h.set("sort", F.sort);
     if (F.states.length) h.set("st", F.states.join(",")); if (F.cities.length) h.set("city", F.cities.join("~"));
-    if (F.sel) h.set("sel", F.sel);
+    if (F.sel) h.set("sel", F.sel); if (F.shown > PAGE) h.set("n", F.shown);
     history.replaceState(null, "", location.pathname + location.search + (h.toString() ? "#" + h : ""));
   }
 
