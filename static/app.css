@@ -698,3 +698,5 @@ html.side-collapsed .side-toggle:hover { color: var(--accent); border-color: #c7
 .vd-co { border: 1px solid var(--border-strong); border-radius: var(--radius); margin-bottom: 14px; overflow: hidden; }
 .vd-co-h { background: var(--surface); cursor: pointer; } .vd-co-h:hover { background: var(--accent-soft); }
 .vd-co .vd-rec { margin: 10px 12px; } .vd-open { color: var(--accent); font-size: 12.5px; font-weight: 600; }
+
+.more { display: block; width: fit-content; margin: 16px auto; } .more[hidden] { display: none; }

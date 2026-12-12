@@ -70,9 +70,9 @@ const gmailLink = id => "https://mail.google.com/mail/u/0/#search/" + encodeURIC
 export const emailId = async e => (await hex("SHA-1", e.message_id_header || e.from + e.subject + e.date)).slice(0, 16);
 
 export class Pipeline {
-  /** changed: called after every change, so the file gets saved. */
+  /** changed: called after every change, so it gets saved. Told which job, when it was one. */
   constructor(db, changed = () => {}) {
-    this.db = db; this.changed = changed; this.templates = new Templates(db);
+    this.db = db; this.rev = 0; this.changed = id => { this.rev++; changed(id); }; this.templates = new Templates(db);
     this.resumes = [];  // read from your folder: {id, name, text}
     this.scores = new Map();
     this.updateOwn();

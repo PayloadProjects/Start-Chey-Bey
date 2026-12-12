@@ -15,6 +15,18 @@ const json = (data, status = 200) => ({ status, headers: { "Content-Type": "appl
 const go = (query, hash = "") => ({ status: 303, location: "/" + (query ? "?" + new URLSearchParams(query) : "") + hash });
 const notFound = () => ({ status: 404, headers: { "Content-Type": "text/plain" }, body: "Not found" });
 const short = e => String(e.message || e).slice(0, 300);
+const PAGE = 50, SKIPPED = 200;  // how many a list shows at first. PAGE is STEP in templates/queue.html
+const DONE = ["sent", "drafted"];
+/** Whether a text matches what was typed. Phone numbers match on digits only, so "(469) 555-0142" is found by typing 4695550142. */
+function matcher(typed) {
+  const q = typed.trim().toLowerCase(), digits = q.replace(/\D/g, ""), words = q.split(/\s+/).filter(Boolean);
+  const number = digits.length >= 3 && digits.length === q.replace(/[\s().+-]/g, "").length;
+  return parts => {
+    if (!q) return true;
+    const text = parts.filter(Boolean).join(" | ").toLowerCase();
+    return words.every(w => text.includes(w)) || (number && text.split("|").map(x => x.replace(/\D/g, "")).join("|").includes(digits));
+  };
+}
 const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 /** "tx", "Texas" or "Yes TX" -> "Yes – TX"; "no" -> "No"; anything else stays as typed */
@@ -50,7 +62,9 @@ export class Routes {
     const parts = file ? ["resumes", decodeURIComponent(file[1]), file[2]] : path.split("/").slice(1).map(decodeURIComponent);
     if (req.method === "GET") {
       if (path === "/" || path === "") return this.page(req.query);
-      if (path === "/api/live") return json(this.live(Number(req.query.get("since")) || 0));
+      if (path === "/api/live") return json(this.live(Number(req.query.get("since")) || 0, req.query.get("rev")));
+      if (path === "/api/list") { const { rows, ...r } = this.find(req.query); return json({ ...r, ids: rows.map(x => x.message_id) }); }
+      if (path === "/api/find") return json(this.search(req.query.get("q") || ""));
       if (path === "/chat/quick") return this.draw("chat_quick.html", {});
       if (path === "/export.xlsx") return this.host.excel();
       if (parts[0] === "item" && parts[2] === "prompt") return this.app.get(parts[1]) ? { status: 200, headers: { "Content-Type": "text/plain; charset=utf-8" }, body: this.app.prompt(parts[1]) } : notFound();
@@ -200,44 +214,81 @@ export class Routes {
     return out;
   }
   unread(stamps = this.stamps()) { return Object.fromEntries(Object.entries(stamps).map(([k, v]) => [k, v.reduce((n, x) => n + x[2], 0)])); }
-  live(since) {
+  live(since, seen) {  // asked every 5 seconds, so the long part is only sent after a change
+    const rev = String(this.app.rev);
+    if (seen === rev) return { ...this.host.status(since), excel: "" };
     const stamps = this.stamps();
-    return { ...this.host.status(since), excel: "", stamps, counts: { review: stamps.review.length, chat: stamps.chat.length }, unread: this.unread(stamps) };
+    return { ...this.host.status(since), excel: "", rev, stamps, counts: { review: stamps.review.length, chat: stamps.chat.length }, unread: this.unread(stamps) };
+  }
+
+  /** The jobs a list page shows: rows, after the chip (f), days (from, to), search (q) and sort, the first n. total: how many match.
+   *  chips: the numbers on the chips, for those days. any: how many there are on this page without any filter. */
+  find(query) {
+    const { app } = this, q = k => query.get(k) || "", view = q("view") || "review", by = q("by"), n = query.has("n") ? Number(q("n")) || 0 : PAGE;
+    const from = query.has("from") ? Number(q("from")) : -Infinity, to = query.has("to") ? Number(q("to")) : Infinity;
+    let rows;
+    if (view === "sent") rows = app.byStatus(...DONE).map(r => ({ r, ts: epochMs(r.updated) || 0 }));
+    else rows = app.byStatus("pending_review").filter(r => view === "chat" ? r.source === "chat" && (!by || (r.shared_by || NOBODY) === by) : r.source !== "chat")
+      .map(r => ({ r, ts: epochMs(r.received, r.updated) || 0, pct: Object.keys(r.tech_stack || {}).length ? r.coverage || 0 : 0 }));
+    const any = rows.length;
+    rows = rows.filter(x => x.ts >= from && x.ts < to);
+    const count = test => rows.reduce((k, x) => k + (test(x) ? 1 : 0), 0);
+    const chips = { all: rows.length, unread: count(x => !x.r.read_at), strong: count(x => x.pct >= 90), tailor: count(x => x.r.missing?.length) };
+    const keep = { unread: x => !x.r.read_at, strong: x => x.pct >= 90 && x.r.reply_to, tailor: x => x.r.missing?.length }[q("f")];
+    if (keep) rows = rows.filter(keep);
+    if (view === "sent") {
+      if (q("q").trim()) {
+        const hit = matcher(q("q")), notes = new Map();
+        for (const x of app.notes()) if (x.message_id) notes.set(x.message_id, [...(notes.get(x.message_id) || []), x.title + " " + x.body]);
+        rows = rows.filter(({ r }) => { const j = r.job; return hit([j.recruiter_name, j.recruiter_phone, j.recruiter_email, r.reply_to, j.recruiter_company, j.end_client, j.job_title, r.subject, j.location,
+          j.work_mode, j.pay_rate, j.employment_type, app.resumeFor(r)?.name, r.shared_by, r.source || "email", ...(notes.get(r.message_id) || [])]); });
+      }
+      rows.sort((a, b) => cmp(b.r.updated, a.r.updated));
+    } else rows.sort(q("sort") === "newest" ? (a, b) => b.ts - a.ts || b.pct - a.pct : (a, b) => b.pct - a.pct || b.ts - a.ts);
+    return { rows: rows.slice(0, n).map(x => x.r), total: rows.length, chips, any };
+  }
+  /** For the ⌘K box: the first few waiting and sent jobs that match. */
+  search(typed) {
+    const { app } = this, hit = matcher(typed), top = (rows, show) => {
+      const out = [];
+      for (const r of rows) {
+        const j = r.job;
+        if (hit([j.job_title, r.subject, j.recruiter_company, j.recruiter_name, j.recruiter_phone, r.reply_to, j.end_client, j.location, r.shared_by]) && out.push(show(r, j)) === 20) break;
+      }
+      return out;
+    };
+    const newest = app.byStatus("pending_review").map(r => [epochMs(r.received, r.updated) || 0, r]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
+    return {
+      waiting: top(newest, (r, j) => ({ id: r.message_id, view: r.source === "chat" ? "chat" : "review", title: j.job_title || r.subject, side: (r.shared_by ? `from ${r.shared_by} · ` : "") + (j.recruiter_company || j.recruiter_name || "") })),
+      sent: top(app.byStatus(...DONE).sort((a, b) => cmp(b.updated, a.updated)), (r, j) => ({ id: r.message_id, view: "sent", q: j.recruiter_name || j.recruiter_company || j.job_title || "", title: j.job_title || r.subject,
+        side: (j.recruiter_name || j.recruiter_company || "") + (j.recruiter_phone ? ` · ${j.recruiter_phone}` : "") })) };
   }
 
   page(query) {
     const { app } = this, q = k => query.get(k) || "", s = app.settings;
-    const view = VIEWS.includes(q("view")) ? q("view") : "review", by = q("by");
-    const when = new Map(app.byStatus("pending_review").map(i => [i, epochMs(i.received, i.updated) || 0]));
-    const allPending = [...when.keys()].sort((a, b) => when.get(b) - when.get(a));
-    const chat = allPending.filter(i => i.source === "chat"), email = allPending.filter(i => i.source !== "chat");
-    const only = new Set(q("only").split(",").filter(Boolean));
-    let pending = view === "chat" ? chat.filter(i => !by || (i.shared_by || NOBODY) === by) : email;
-    pending = pending.map(i => {
-      const row = { ...i, coverage_sort: Object.keys(i.tech_stack || {}).length ? i.coverage || 0 : 0, tailor_prompt: true };
-      if (["review", "chat"].includes(view) && (!only.size || only.has(i.message_id))) {
-        const r = app.resumeFor(i);
-        row.linkedin = app.linkedinLink(i);
-        row.resume_scores = app.scoresFor(i);
-        row.resume = r && r.missing ? { ...r, name: r.name + " (not in your folder)" } : r;
-      }
-      return row;
+    const view = VIEWS.includes(q("view")) ? q("view") : "review", by = q("by"), list = ["review", "chat", "sent"].includes(view);
+    const only = q("only").split(",").filter(Boolean).slice(0, 500), found = list ? this.find(new URLSearchParams({ view, by })) : { rows: [], total: 0, any: 0, chips: {} };
+    if (only.length) found.rows = only.map(id => app.get(id)).filter(r => r && (view === "sent" ? DONE : ["pending_review"]).includes(r.status));
+    const pending = view === "sent" ? [] : found.rows.map(i => {
+      const r = app.resumeFor(i);
+      return { ...i, coverage_sort: Object.keys(i.tech_stack || {}).length ? i.coverage || 0 : 0, tailor_prompt: true, linkedin: app.linkedinLink(i), resume_scores: app.scoresFor(i),
+        resume: r && r.missing ? { ...r, name: r.name + " (not in your folder)" } : r };
     });
     const notes = app.notes(), byJob = {};
     for (const n of notes) if (n.message_id) (byJob[n.message_id] ||= []).push(n);
-    const sent = app.byStatus("sent", "drafted").sort((a, b) => cmp(b.updated, a.updated))
-      .map(d => ({ ...d, resume: app.resumeFor(d), notes: byJob[d.message_id] || [] }));
+    const done = app.byStatus(...DONE).sort((a, b) => cmp(b.updated, a.updated)), skipped = app.byStatus("rejected");
+    const sent = (view === "sent" ? found.rows : []).map(d => ({ ...d, resume: app.resumeFor(d), notes: byJob[d.message_id] || [] }));
     const job = q("job"), note = q("note");
     let noteId = /^\d+$/.test(note) ? Number(note) : note === "new" || job ? "new" : null;
     if (noteId === null && notes.length) noteId = notes[0].id;
     const subs = app.submissions(), stamps = this.stamps(), shared = app.byStatus("pending_review", "sent", "drafted", "rejected");
     const test = s.test_mode ? s.test_recipient || "nobody yet: add a test address in Settings" : "";
     return this.draw("queue.html", {
-      view, by, nobody: NOBODY, pending, all_pending: [...when.keys()], only: only.size ? only : null,
-      counts: { review: email.length, chat: chat.length }, unread: this.unread(stamps), people: this.people(), sent, notes,
-      nav_stamps: { ...stamps, sent: sent.map(d => epochMs(d.updated) || 0), subs: subs.map(r => epochMs(r.date, r.created) || 0) },
-      resumes: app.resumes, job_names: Object.fromEntries(sent.map(d => [d.message_id, jobLabel(d)])), note_job: job, note_id: noteId,
-      not_applying: app.byStatus("rejected"), submissions: subs, sub_layout: app.layout(), dl_choices: dlChoices(subs),
+      view, by, nobody: NOBODY, pending, any: found.any, total: found.total, chips: found.chips,
+      counts: { review: stamps.review.length, chat: stamps.chat.length, sent: done.length, submissions: subs.length, skipped: skipped.length }, unread: this.unread(stamps), people: this.people(), sent, notes,
+      nav_stamps: { ...stamps, sent: done.map(d => epochMs(d.updated) || 0), subs: subs.map(r => epochMs(r.date, r.created) || 0) },
+      resumes: app.resumes, job_names: view === "notes" ? Object.fromEntries(done.map(d => [d.message_id, jobLabel(d)])) : {}, note_job: job, note_id: noteId,
+      not_applying: view === "skipped" ? skipped.slice(0, Number(q("n")) || SKIPPED) : [], submissions: subs, sub_layout: app.layout(), dl_choices: dlChoices(subs),
       sharers: [...new Set(shared.sort((a, b) => cmp(b.updated, a.updated)).map(r => r.shared_by).filter(Boolean))],
       submitted_ids: new Set(subs.map(r => r.message_id)), templates: app.templates.all(), default_template: app.templates.defaultId(),
       placeholders: PLACEHOLDERS, errors: app.byStatus("error").slice(0, 20), live_seq: this.host.seq(),

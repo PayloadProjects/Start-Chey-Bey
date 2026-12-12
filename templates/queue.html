@@ -26,14 +26,14 @@
     <nav class="nav">
       <a href="/" class="{{ 'on' if view == 'review' }}" data-tip="From email"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg> <span class="nl">From email</span> <span class="ucount" title="Unread" {{ 'hidden' if not unread.review }}>{{ unread.review }}</span><span class="count">{{ counts.review }}</span></a>
       <a href="/?view=chat" class="{{ 'on' if view == 'chat' }}" data-tip="From chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> <span class="nl">From chat</span> <span class="ucount" title="Unread" {{ 'hidden' if not unread.chat }}>{{ unread.chat }}</span><span class="count">{{ counts.chat }}</span></a>
-      <a href="/?view=sent" class="{{ 'on' if view == 'sent' }}" data-tip="{{ "Sent" if settings.send_enabled else "Sent / drafted" }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> <span class="nl">{{ "Sent" if settings.send_enabled else "Sent / drafted" }}</span> <span class="count">{{ sent|length }}</span></a>
-      <a href="/?view=submissions" class="{{ 'on' if view == 'submissions' }}" data-tip="Submissions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg> <span class="nl">Submissions</span> <span class="count">{{ submissions|length }}</span></a>
+      <a href="/?view=sent" class="{{ 'on' if view == 'sent' }}" data-tip="{{ "Sent" if settings.send_enabled else "Sent / drafted" }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg> <span class="nl">{{ "Sent" if settings.send_enabled else "Sent / drafted" }}</span> <span class="count">{{ counts.sent }}</span></a>
+      <a href="/?view=submissions" class="{{ 'on' if view == 'submissions' }}" data-tip="Submissions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg> <span class="nl">Submissions</span> <span class="count">{{ counts.submissions }}</span></a>
       <a href="/?view=vendors" class="{{ 'on' if view == 'vendors' }}" data-tip="Vendors"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1M10 21v-3h4v3"/></svg> <span class="nl">Vendors</span></a>
       <a href="/?view=notes" class="{{ 'on' if view == 'notes' }}" data-tip="Notes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg> <span class="nl">Notes</span> <span class="count">{{ notes|length }}</span></a>
       <div class="navlabel"><span class="nl">Setup</span></div>
       <a href="/?view=resumes" class="{{ 'on' if view == 'resumes' }}" data-tip="Resumes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/></svg> <span class="nl">Resumes</span> <span class="count">{{ resumes|length }}</span></a>
       <a href="/?view=templates" class="{{ 'on' if view == 'templates' }}" data-tip="Templates"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg> <span class="nl">Templates</span> <span class="count">{{ templates|length }}</span></a>
-      <a href="/?view=skipped" class="{{ 'on' if view == 'skipped' }}" data-tip="Not applying"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg> <span class="nl">Not applying</span> <span class="count">{{ not_applying|length }}</span></a>
+      <a href="/?view=skipped" class="{{ 'on' if view == 'skipped' }}" data-tip="Not applying"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/></svg> <span class="nl">Not applying</span> <span class="count">{{ counts.skipped }}</span></a>
       <a href="/?view=settings" class="{{ 'on' if view == 'settings' }}" data-tip="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="18" r="2"/></svg> <span class="nl">Settings</span></a>
     </nav>
     {# When each badge's items came in, so the badges can count only the dates picked in the date filter (script near "Sidebar badges"). #}
@@ -87,24 +87,23 @@
   </form>
   {% endif %}
   {% endif %}
-  {% set ranked = pending|sort(attribute="coverage_sort", reverse=true) %}
-  {% if pending %}
+  {% if any %}
   <div class="filters">
-    <button type="button" class="fchip on" data-f="all">All {{ pending|length }}</button>
-    <button type="button" class="fchip" data-f="unread">Unread {{ pending|rejectattr("read_at")|list|length }}</button>
-    <button type="button" class="fchip" data-f="strong">90%+ {{ ranked|selectattr("coverage_sort", "ge", 90)|list|length }}</button>
-    <button type="button" class="fchip" data-f="tailor">Needs tailoring {{ ranked|selectattr("missing")|list|length }}</button>
+    <button type="button" class="fchip on" data-f="all">All {{ chips.all }}</button>
+    <button type="button" class="fchip" data-f="unread">Unread {{ chips.unread }}</button>
+    <button type="button" class="fchip" data-f="strong">90%+ {{ chips.strong }}</button>
+    <button type="button" class="fchip" data-f="tailor">Needs tailoring {{ chips.tailor }}</button>
     {{ datefilter() }}
     <span class="spacer"></span>
-    <label class="selall"><input type="checkbox" id="selall" onchange="selectAll(this.checked)"> Select all</label>
+    <label class="selall" title="Ticks the jobs shown below"><input type="checkbox" id="selall" onchange="selectAll(this.checked)"> Select all</label>
     <label class="dfilter">Sort <select id="ssel" title="The order of the jobs below" onchange="setSort(this.value)">
       <option value="match">Best match</option><option value="newest">Newest first</option>
     </select></label>
   </div>
   {% endif %}
 
-  <div class="jobs">
-  {% for item in ranked if not only or item.message_id in only %}
+  <div class="jobs" data-any="{{ any }}" data-total="{{ total }}">
+  {% for item in pending %}
   {% set job = item.job %}
   {% set co = job.recruiter_company or job.recruiter_name or "?" %}
   {% set pct = item.coverage or 0 %}
@@ -257,7 +256,8 @@
   </article>
   {% endfor %}
   </div>
-  <div class="empty" id="empty" {{ 'hidden' if pending }}>
+  <button type="button" class="more" id="more" onclick="showMore()" hidden></button>
+  <div class="empty" id="empty" {{ 'hidden' if any }}>
     <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div>
     <b>You're all caught up</b>
     {% if view == "chat" %}When someone shares a job in Google Chat, send it here with <b style="display:inline">Add from chat</b>.{% else %}Click <b style="display:inline">Check Gmail</b> to pull in new recruiter emails.{% endif %}
@@ -279,14 +279,13 @@
   {% endif %}
 
   {% if view == "sent" %}
-  {% if sent %}
+  {% if any %}
   <input class="search" id="search" type="search" autofocus placeholder="Search by recruiter, phone number, email, company, client, job title, location or rate…" oninput="filterRows(this.value)">
   <div class="filters">{{ datefilter() }}<span class="muted" id="search-count"></span></div>
-  <div class="sentlist">
+  <div class="sentlist" data-any="{{ any }}" data-total="{{ total }}">
   {% for d in sent %}{% set job = d.job %}{% set is_sub = d.message_id in submitted_ids %}
   {% set co = job.recruiter_company or job.recruiter_name or "?" %}
-  <article class="jc sent-card {{ 't-good' if is_sub else ('t-sent' if d.status == 'sent' else 't-ok') }} hit" id="sent-{{ d.message_id }}" data-ts="{{ d.updated|epoch_ms }}"
-           data-search="{{ [job.recruiter_name, job.recruiter_phone, job.recruiter_email, d.reply_to, job.recruiter_company, job.end_client, job.job_title, d.subject, job.location, job.work_mode, job.pay_rate, job.employment_type, d.resume.name if d.resume else '', d.shared_by, d.source or 'email']|select|join(' | ') }}{% for n in d.notes %} | {{ n.title }} {{ n.body }}{% endfor %}">
+  <article class="jc sent-card {{ 't-good' if is_sub else ('t-sent' if d.status == 'sent' else 't-ok') }} hit" id="sent-{{ d.message_id }}" data-ts="{{ d.updated|epoch_ms }}">
     <div class="jc-head s" onclick="if (!event.target.closest('button, input, a, form')) toggleJob(this.parentNode)">
       <div class="jc-date"><span class="localtime short" data-iso="{{ d.updated }}">{{ d.updated[:10] }}</span>
         <span class="st {{ 'sub' if is_sub else d.status }}">{{ "Submitted" if is_sub else ("Sent" if d.status == "sent" else "Draft") }}</span></div>
@@ -338,6 +337,7 @@
   </article>
   {% endfor %}
   </div>
+  <button type="button" class="more" id="more" onclick="showMore()" hidden></button>
   {% else %}
   <div class="empty"><b>No replies yet</b>Apply to a job on the From email or From chat page and it shows up here.</div>
   {% endif %}
@@ -500,8 +500,9 @@ Thanks,
     <tr data-id="{{ d.message_id }}" data-title="{{ d.job.job_title or d.subject }}"><td><input type="checkbox" class="skipsel" onchange="skipSel()"></td><td>{{ d.job.job_title or d.subject }}</td><td>{{ d.job.end_client or "—" }}</td><td>{{ d.job.recruiter_name }} {% if d.job.recruiter_company %}({{ d.job.recruiter_company }}){% endif %}</td>
       <td><button type="button" class="del" title="Delete it from the app. A deleted email won't be imported again; a deleted chat job can be pasted again." onclick="delJobs([this.closest('tr')])">Delete</button></td></tr>
     {% endfor %}
-    <tr id="skipnone" {{ 'hidden' if not_applying }}><td colspan="5">None yet.</td></tr>
+    <tr id="skipnone" {{ 'hidden' if counts.skipped }}><td colspan="5">None yet.</td></tr>
   </table>
+  {% if counts.skipped > not_applying|length %}<a class="btn more" href="/?view=skipped&n={{ not_applying|length + 200 }}">Show more ({{ counts.skipped - not_applying|length }} older)</a>{% endif %}
   <div class="bulk" id="skipbulk">
     <span><b id="nskip">0</b> selected</span>
     <button type="button" onclick="document.querySelectorAll('.skipsel, #skipall').forEach(b => b.checked = false); skipSel()">Clear</button>
@@ -513,8 +514,9 @@ Thanks,
     const n = document.querySelectorAll(".skipsel:checked").length;
     document.getElementById("nskip").textContent = n; document.getElementById("skipbulk").classList.toggle("on", n > 0);
   }
+  const skipAll = {{ counts.skipped }};
   function skipCount() {
-    const left = document.querySelectorAll("#skiptab tr[data-id]:not([hidden])").length;
+    const left = skipAll - document.querySelectorAll("#skiptab tr[data-id][hidden]").length;
     document.getElementById("skipnone").hidden = left > 0;
     const n = document.querySelector('.nav a[href="/?view=skipped"] .count'); if (n) n.textContent = left;
   }
@@ -560,12 +562,6 @@ Thanks,
       <div class="pal-grp">Go to</div>
       {% for v, label in [("", "From email"), ("chat", "From chat"), ("sent", "Sent"), ("submissions", "Submissions"), ("notes", "Notes"), ("resumes", "Resumes"), ("templates", "Reply templates"), ("skipped", "Not applying"), ("settings", "Settings")] %}
       <a class="pal-it" data-t="go {{ label|lower }}" href="/{{ '?view=' ~ v if v }}">{{ label }}</a>{% endfor %}
-      {% if all_pending %}<div class="pal-grp">Waiting for you</div>{% endif %}
-      {% for item in all_pending %}{% set j = item.job %}
-      <a class="pal-it" data-t="{{ [j.job_title, j.recruiter_company, j.recruiter_name, j.recruiter_phone, item.reply_to, j.end_client, j.location, item.shared_by]|select|join(' | ')|lower }}" data-job="job-{{ item.message_id }}" href="/{{ '?view=chat' if item.source == 'chat' }}#job-{{ item.message_id }}">{{ j.job_title or item.subject }}<span>{{ "from " ~ item.shared_by ~ " · " if item.shared_by }}{{ j.recruiter_company or j.recruiter_name }}</span></a>{% endfor %}
-      {% if sent %}<div class="pal-grp">Sent</div>{% endif %}
-      {% for d in sent %}{% set j = d.job %}
-      <a class="pal-it" data-t="{{ [j.job_title, j.recruiter_company, j.recruiter_name, j.recruiter_phone, d.reply_to, j.end_client, j.location]|select|join(' | ')|lower }}" href="/?view=sent#q={{ (j.recruiter_name or j.recruiter_company or j.job_title or '')|urlencode }}">{{ j.job_title or d.subject }}<span>{{ j.recruiter_name or j.recruiter_company }}{{ " · " ~ j.recruiter_phone if j.recruiter_phone }}</span></a>{% endfor %}
       <div class="pal-none" id="palNone" hidden>Nothing matches.</div>
     </div>
     <div class="pal-ft"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
@@ -740,7 +736,9 @@ function rowText(el) {
   if (el.dataset.search !== undefined) return el.dataset.search;
   return [...el.querySelectorAll("input:not([type=checkbox]), select")].map(i => i.value).join(" | ");
 }
+let searchTimer;
 function filterRows(q) {
+  if (LIST) { clearTimeout(searchTimer); searchTimer = setTimeout(relist, 150); return; }  // Sent: the app looks through every reply, also the ones not shown
   q = q.trim().toLowerCase();
   const qDigits = q.replace(/\D/g, "");
   const words = q.split(/\s+/).filter(Boolean);
@@ -1002,10 +1000,13 @@ async function useTemplate(id, sel) {
   else { status.textContent = data.error || "Could not switch template"; }
   setTimeout(() => status.textContent = "", 2000);
 }
-document.querySelectorAll(".localtime").forEach(el => {
-  const d = new Date(el.dataset.iso);
-  if (!isNaN(d)) el.textContent = el.classList.contains("short") ? d.toLocaleDateString([], {month: "short", day: "numeric"}) : d.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
-});
+function paintTimes(box) {
+  box.querySelectorAll(".localtime").forEach(el => {
+    const d = new Date(el.dataset.iso);
+    if (!isNaN(d)) el.textContent = el.classList.contains("short") ? d.toLocaleDateString([], {month: "short", day: "numeric"}) : d.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
+  });
+}
+paintTimes(document);
 // The tailor prompt holds your whole resume, so it isn't put in every card (that made the page several MB).
 // It's fetched when the pointer reaches the button, so the click can copy it right away.
 const prompts = {}, promptText = {};
@@ -1080,12 +1081,16 @@ function countBlanks(card) {
   const n = card.querySelectorAll(".details-form label.blank").length, el = card.querySelector(".nblank");
   if (el) el.textContent = n ? "· " + n + " not given" : "";
 }
-document.querySelectorAll(".jc").forEach(c => c.querySelector(".jdetails") && countBlanks(c));
-document.querySelectorAll(".jdetails").forEach(d => d.addEventListener("toggle", () => {
-  d.querySelector(".jd-chev").textContent = d.open ? "Hide" : "Show";
-  if (d.open) setTimeout(() => d.scrollIntoView({block: "nearest", behavior: "smooth"}), 30);
-}));
-document.querySelectorAll(".details-form").forEach(f => f.addEventListener("input", () => f.querySelector("button").disabled = false));
+function dressDetails(card) {
+  const d = card.querySelector(".jdetails"); if (!d) return;
+  countBlanks(card);
+  d.addEventListener("toggle", () => {
+    d.querySelector(".jd-chev").textContent = d.open ? "Hide" : "Show";
+    if (d.open) setTimeout(() => d.scrollIntoView({block: "nearest", behavior: "smooth"}), 30);
+  });
+  const f = card.querySelector(".details-form"); f.addEventListener("input", () => f.querySelector("button").disabled = false);
+}
+document.querySelectorAll(".jc").forEach(dressDetails);
 async function saveDetails(e, id) {
   e.preventDefault();
   const f = e.target, btn = f.querySelector("button"), card = f.closest(".jc");
@@ -1199,11 +1204,31 @@ window.addEventListener("hashchange", chatFromHash);
 let palSel = 0;
 const palItems = () => [...document.querySelectorAll("#palList .pal-it")].filter(x => !x.hidden);
 function palPaint() { palItems().forEach((x, i) => x.classList.toggle("on", i === palSel)); const on = palItems()[palSel]; if (on) on.scrollIntoView({block: "nearest"}); }
-function openPal() { palBg.hidden = false; palIn.value = ""; palFilter(); palIn.focus(); }
+function openPal() { palBg.hidden = false; palIn.value = ""; palFilter(); palFind(); palIn.focus(); }
+// Jobs aren't in the page: the app looks through all of them and answers with the first few that match.
+let palSeq = 0;
+async function palFind() {
+  const my = ++palSeq, box = document.getElementById("palList");
+  let found;
+  try { found = await (await fetch("/api/find?" + new URLSearchParams({q: palIn.value}))).json(); } catch (e) { return; }
+  if (my !== palSeq) return;
+  box.querySelectorAll(".found").forEach(x => x.remove());
+  for (const [title, rows] of [["Waiting for you", found.waiting], ["Sent", found.sent]]) {
+    if (!rows.length) continue;
+    const g = document.createElement("div"); g.className = "pal-grp found"; g.textContent = title; palNone.before(g);
+    for (const x of rows) {
+      const a = document.createElement("a"), side = document.createElement("span"); a.className = "pal-it found"; a.textContent = x.title; side.textContent = x.side; a.append(side);
+      if (x.view === "sent") a.href = "/?view=sent#q=" + encodeURIComponent(x.q);
+      else { a.dataset.job = x.id; a.dataset.view = x.view; a.href = "/?view=" + x.view + "#job-" + x.id; }
+      palNone.before(a);
+    }
+  }
+  palNone.hidden = palItems().length > 0; palPaint();
+}
 function closePal() { palBg.hidden = true; }
 function palFilter() {
   const q = palIn.value.trim().toLowerCase(), digits = q.replace(/\D/g, ""), words = q.split(/\s+/).filter(Boolean);
-  document.querySelectorAll("#palList .pal-it").forEach(x => {
+  document.querySelectorAll("#palList .pal-it:not(.found)").forEach(x => {
     const text = (x.dataset.t + " " + x.textContent).toLowerCase();
     x.hidden = !(!q || words.every(w => text.includes(w)) || (digits.length >= 3 && text.replace(/\D/g, "").includes(digits)));
   });
@@ -1218,12 +1243,12 @@ function palRun(it) {
   closePal();
   if (it.dataset.run === "chat") return openChat();
   if (it.dataset.run === "gmail") return document.getElementById("gmail-form").submit();
-  if (it.dataset.run === "strong") return applyMany(strongCards());
-  const card = it.dataset.job && document.getElementById(it.dataset.job);
-  if (card) { openJob(card); return; }
+  if (it.dataset.run === "strong") return applyStrong();
+  if (LIST && it.dataset.job && it.dataset.view === listQuery().get("view")) return showCard(it.dataset.job);
   location.href = it.getAttribute("href");
 }
-palIn.addEventListener("input", palFilter);
+let palTimer;
+palIn.addEventListener("input", () => { palFilter(); clearTimeout(palTimer); palTimer = setTimeout(palFind, 100); });
 palIn.addEventListener("keydown", e => {
   const n = palItems().length;
   if (e.key === "ArrowDown") { palSel = (palSel + 1) % n; palPaint(); e.preventDefault(); }
@@ -1235,15 +1260,94 @@ document.addEventListener("keydown", e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); palBg.hidden ? openPal() : closePal(); }
   if (e.key === "Escape" && !palBg.hidden) closePal();
 });
-// Sent tab opened from the palette: fill in the search box.
-if (location.hash.startsWith("#q=") && document.getElementById("search")) {
-  const s = document.getElementById("search"); s.value = decodeURIComponent(location.hash.slice(3)); filterRows(s.value);
-  const shown = [...document.querySelectorAll(".sent-card")].filter(vis);
-  if (shown.length === 1) openJob(shown[0]);  // one match: open it straight away
+// ---------- Long lists: only the cards on screen are in the page ----------
+// From email, From chat and Sent can hold thousands of jobs. The app filters, sorts and searches all of them and answers with
+// the ids to show (/api/list); this page fetches just the cards it doesn't have yet, STEP at a time.
+const LIST = document.querySelector(".jobs, .sentlist"), STEP = 50, PRE = LIST && LIST.matches(".sentlist") ? "sent-" : "job-";
+let listMax = STEP, listSeq = 0, listAny = LIST ? +LIST.dataset.any : 0;
+const cardOf = id => document.getElementById(PRE + id);
+const savedDate = () => { try { return JSON.parse(sessionStorage.getItem(DKEY)) || {v: "all"}; } catch (e) { return {v: "all"}; } };
+function listQuery(n = listMax) {
+  const here = new URLSearchParams(location.search), q = new URLSearchParams({view: here.get("view") || "review", n}), d = savedDate(), r = dateRange(d.v, d.from || "", d.to || "");
+  const chip = document.querySelector(".fchip.on"), sort = document.getElementById("ssel"), s = document.getElementById("search");
+  if (here.get("by")) q.set("by", here.get("by"));
+  if (chip) q.set("f", chip.dataset.f);
+  if (sort) q.set("sort", sort.value);
+  if (s && s.value.trim()) q.set("q", s.value);
+  if (r && isFinite(r[0])) q.set("from", r[0]);
+  if (r && isFinite(r[1])) q.set("to", r[1]);
+  return q;
+}
+async function fetchCards(ids) {
+  const out = new Map();
+  for (let i = 0; i < ids.length; i += 100) {
+    const q = new URLSearchParams(location.search); q.set("only", ids.slice(i, i + 100).join(","));
+    const r = await fetch(location.pathname + "?" + q); if (!r.ok) throw new Error("the app said " + r.status);
+    new DOMParser().parseFromString(await r.text(), "text/html").querySelectorAll(".jobs > .jc, .sentlist > .jc").forEach(c => out.set(c.id.slice(PRE.length), document.importNode(c, true)));
+  }
+  return out;
+}
+function dress(c) { dressDetails(c); paintWhen([c]); paintTimes(c); }
+const edited = c => [...c.querySelectorAll("textarea, input[type=text], .details-form input")].some(x => x.value !== x.defaultValue);
+/** Shows what matches the chip, dates, sort and search now. A card you have open or typed in is never thrown away. */
+async function relist(max) {
+  if (!LIST) return false;
+  listMax = typeof max === "number" ? max : STEP;
+  const my = ++listSeq;
+  let r, made;
+  try {
+    r = await (await fetch("/api/list?" + listQuery())).json();
+    made = await fetchCards(r.ids.filter(id => !cardOf(id)));
+  } catch (e) { if (my === listSeq) toast("Couldn't load the jobs: " + e.message, true); return false; }
+  if (my !== listSeq) return false;  // you picked something else meanwhile
+  const want = new Set(r.ids.map(id => PRE + id));
+  for (const c of [...LIST.children]) {
+    if (want.has(c.id) || c.matches(".gone, .open")) continue;
+    if (edited(c)) { c.hidden = true; const box = c.querySelector(".sel"); if (box) box.checked = false; } else c.remove();
+  }
+  let at = LIST.firstElementChild;
+  for (const id of r.ids) {
+    while (at && !want.has(at.id)) at = at.nextElementSibling;
+    const old = cardOf(id), c = old || made.get(id); if (!c) continue;
+    c.hidden = false;
+    if (c === at) at = at.nextElementSibling; else LIST.insertBefore(c, at);
+    if (!old) dress(c);
+  }
+  paintList(r); updateBulk();
+  return true;
+}
+function paintList(r) {
+  listAny = r.any;
+  const put = (f, t) => { const c = document.querySelector('.fchip[data-f="' + f + '"]'); if (c) c.textContent = t + " " + r.chips[f]; };
+  put("all", "All"); put("unread", "Unread"); put("strong", "90%+"); put("tailor", "Needs tailoring");  // the numbers count only the days you picked
+  const none = document.getElementById("dnone"); if (none) none.hidden = !r.any || r.chips.all > 0;
+  const s = document.getElementById("search"), n = document.getElementById("search-count");
+  if (n) n.textContent = s && s.value.trim() ? r.total + " of " + r.chips.all + " match" : "";
+  paintMore(r.total); refreshEmpty();
+}
+function paintMore(total) {
+  const b = document.getElementById("more"), left = total - listMax; if (!b) return;
+  b.hidden = left <= 0; b.textContent = "Show " + Math.min(STEP, left) + " more of " + left;
+}
+function showMore() { relist(listMax + STEP); }
+async function recount() { try { paintList(await (await fetch("/api/list?" + listQuery(0))).json()); } catch (e) { /* the numbers catch up later */ } }
+/** Opens a job that may not be on the page yet. */
+async function showCard(id) {
+  let c = cardOf(id);
+  if (!c) {
+    try { c = (await fetchCards([id])).get(id); } catch (e) { return; }
+    if (!c) return;
+    if (cardOf(id)) c = cardOf(id); else { LIST.prepend(c); dress(c); }
+  }
+  openJob(c);
+}
+async function applyStrong() {  // every one of them, so all are loaded first
+  pickChip("strong");
+  if (await relist(1e6)) applyMany(strongCards());
 }
 
 // ---------- From email / From chat: job cards ----------
-const cards = () => [...document.querySelectorAll(".jobs .jc")].filter(c => !c.classList.contains("gone"));
+const cards = () => [...document.querySelectorAll(".jobs .jc, .sentlist .jc")].filter(c => !c.classList.contains("gone"));
 function toggleJob(card) { card.classList.contains("open") ? card.classList.remove("open") : openJob(card); }
 function openJob(card) {  // one job open at a time, so it's always clear which reply belongs to which job
   const was = card.classList.contains("open");
@@ -1272,7 +1376,7 @@ function autoSize(ta) {
 }
 document.addEventListener("input", e => { if (e.target.matches(".jc-body.fit .jc-reply textarea")) autoSize(e.target); });
 const strongCards = () => cards().filter(c => c.dataset.strong === "1" && vis(c));
-const selectedCards = () => cards().filter(c => c.querySelector(".sel").checked);
+const selectedCards = () => cards().filter(c => c.querySelector(".sel")?.checked);
 function updateBulk() {
   const n = selectedCards().length, b = document.getElementById("bulk");
   if (!b) return;
@@ -1280,11 +1384,8 @@ function updateBulk() {
   cards().forEach(c => c.classList.toggle("picked", c.querySelector(".sel").checked));
 }
 function selectAll(on) { cards().forEach(c => { if (vis(c)) c.querySelector(".sel").checked = on; }); const a = document.getElementById("selall"); if (a) a.checked = on; updateBulk(); }
-document.querySelectorAll(".fchip").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".fchip").forEach(x => x.classList.toggle("on", x === b));
-  cards().forEach(c => c.hidden = b.dataset.f === "strong" ? c.dataset.strong !== "1" : b.dataset.f === "tailor" ? c.dataset.tailor !== "1"
-                                : b.dataset.f === "unread" ? !c.classList.contains("unread") : false);
-});
+const pickChip = f => document.querySelectorAll(".fchip").forEach(x => x.classList.toggle("on", x.dataset.f === f));
+document.querySelectorAll(".fchip").forEach(b => b.onclick = () => { pickChip(b.dataset.f); relist(); });
 // Read / unread, like an email: a new job is unread (bold, blue dot) until you open it.
 // Mark as unread (envelope on the card, or the bar when cards are selected) brings it back.
 // A card you read while the Unread filter is on stays in view until you pick a filter again.
@@ -1297,22 +1398,17 @@ function paintUnread(ids, read) {  // the blue numbers next to From email / From
   ["review", "chat"].forEach(k => (NAV[k] || []).forEach(x => { if (set.has(x[0])) x[2] = read ? 0 : 1; }));
   paintNav();
 }
-function refreshUnread() {
-  const chip = document.querySelector('.fchip[data-f="unread"]');
-  if (chip) chip.textContent = "Unread " + cards().filter(c => c.classList.contains("unread") && !c.classList.contains("dout")).length;
-}
 async function markRead(list, read) {
   list = list.filter(c => c && c.classList.contains("unread") === read);
   if (!list.length) return;
   list.forEach(c => { setReadLook(c, read); if (!read) c.classList.remove("open"); });
-  refreshUnread();
   try {
     const r = await fetch("/jobs/read", {method: "POST", headers: {"Content-Type": "application/json"},
                                          body: JSON.stringify({ids: list.map(c => c.dataset.id), read})});
     if (!r.ok) throw new Error(r.status);
-    paintUnread(list.map(c => c.dataset.id), read);
+    paintUnread(list.map(c => c.dataset.id), read); recount();
   } catch (e) {
-    list.forEach(c => setReadLook(c, !read)); refreshUnread();
+    list.forEach(c => setReadLook(c, !read));
     toast("Couldn't save that. Is the app still running?", true);
   }
 }
@@ -1330,7 +1426,7 @@ function vis(el) { return !el.hidden && !el.classList.contains("dout"); }
 const NAV = (() => { try { return JSON.parse(document.getElementById("nav-stamps").textContent); } catch (e) { return {}; } })();
 const navGone = new Set();  // jobs you just applied to or skipped (they leave the badge at once, back on Undo)
 const DLABEL = {today: "today", yesterday: "yesterday", 7: "the last 7 days", 30: "the last 30 days", custom: "the dates you picked"};
-const dateRows = () => [...document.querySelectorAll(".jobs .jc, .sentlist .jc, #subs tbody tr")];
+const dateRows = () => [...document.querySelectorAll("#subs tbody tr")];  // the other pages ask the app (relist)
 const DKEY = "dateFilter";
 const dayStart = (y, m, d) => new Date(y, m, d).getTime();  // local midnight (handles the DST change days)
 function dateRange(v, f, t) {
@@ -1349,42 +1445,28 @@ function setDate(v) {
   sel.value = v; sel.classList.toggle("on", v !== "all");
   document.getElementById("drange").hidden = v !== "custom";
   const r = dateRange(v, document.getElementById("dfrom").value, document.getElementById("dto").value);
+  try { sessionStorage.setItem(DKEY, JSON.stringify({v, from: document.getElementById("dfrom").value, to: document.getElementById("dto").value})); } catch (e) {}
+  if (LIST) { paintNav(); return relist(); }
   dateRows().forEach(el => {
     const ts = +el.dataset.ts, out = !!r && !(ts >= r[0] && ts < r[1]);
     el.classList.toggle("dout", out);
     const box = out && el.querySelector(".sel, .rowsel"); if (box) box.checked = false;  // nothing hidden stays selected
   });
-  try { sessionStorage.setItem(DKEY, JSON.stringify({v, from: document.getElementById("dfrom").value, to: document.getElementById("dto").value})); } catch (e) {}
   const rows = dateRows().filter(el => !el.classList.contains("gone")), shown = rows.filter(el => !el.classList.contains("dout"));
   document.getElementById("dnone").hidden = !rows.length || shown.length > 0;
-  const chip = f => document.querySelector('.fchip[data-f="' + f + '"]');
-  if (chip("all")) {  // the chip numbers count only the days you picked
-    chip("all").textContent = "All " + shown.length;
-    chip("strong").textContent = "90%+ " + shown.filter(c => +c.dataset.pct >= 90).length;
-    chip("tailor").textContent = "Needs tailoring " + shown.filter(c => c.dataset.tailor === "1").length;
-    refreshUnread(); updateBulk();
-  }
   const s = document.getElementById("search"); if (s) filterRows(s.value);
   if (document.getElementById("subs")) subSelCount();
   paintNav();
 }
 // ---------- Sort: Best match or Newest first (From email, From chat) ----------
-// Only moves the cards, so the chips, the dates, ticked boxes and a reply you're typing stay as they are.
-// Uses data-pct (match %) and data-ts (when the job came in, the same time the date filter uses). Ties in one are
-// settled by the other. Remembered like the date filter: one choice for both pages, until you close the tab.
+// The app sorts (see find in js/routes.js). Remembered like the date filter: one choice for both pages, until you close the tab.
 // Sent is always newest first, and Submissions keeps its S NO order.
 const SKEY = "jobSort";
-const SORTS = {
-  match: (a, b) => b.dataset.pct - a.dataset.pct || b.dataset.ts - a.dataset.ts,
-  newest: (a, b) => b.dataset.ts - a.dataset.ts || b.dataset.pct - a.dataset.pct,
-};
-const curSort = () => { const s = document.getElementById("ssel"); return SORTS[s && s.value] || SORTS.match; };
 function setSort(v) {
   const sel = document.getElementById("ssel"); if (!sel) return;
-  sel.value = SORTS[v] ? v : "match"; sel.classList.toggle("on", sel.value !== "match");
-  const list = document.querySelector(".jobs");
-  list.append(...[...list.querySelectorAll(":scope > .jc")].sort(curSort()));
+  sel.value = v === "newest" ? v : "match"; sel.classList.toggle("on", sel.value !== "match");
   try { sessionStorage.setItem(SKEY, sel.value); } catch (e) {}
+  return relist();
 }
 // ---------- Sidebar badges follow the date filter ----------
 // The page gets, for every badge, when each item came in (#nav-stamps: From email / From chat jobs with their unread
@@ -1418,30 +1500,34 @@ function paintWhen(list) {
     el.title = t.toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
   });
 }
-paintWhen(cards());
-if (document.getElementById("dsel")) {
-  let saved = null; try { saved = JSON.parse(sessionStorage.getItem(DKEY)); } catch (e) {}
-  if (saved && saved.v && saved.v !== "all") {
-    document.getElementById("dfrom").value = saved.from || ""; document.getElementById("dto").value = saved.to || "";
-    setDate(saved.v);
-  }
-}
-if (document.getElementById("ssel")) {  // the page arrives sorted by best match; reorder only if you picked Newest first
-  let saved = null; try { saved = sessionStorage.getItem(SKEY); } catch (e) {}
-  if (saved === "newest") setSort(saved);
-  else document.getElementById("ssel").value = "match";  // Firefox keeps the old menu choice on reload
+paintWhen([...document.querySelectorAll(".jobs .jc")]);
+// The page arrives with the best matches from any date. Put back the dates, the order and the search you picked before.
+let listReady = Promise.resolve();
+{
+  const d = savedDate(), sort = document.getElementById("ssel"), s = document.getElementById("search"), dates = document.getElementById("dsel") && d.v !== "all";
+  let order = null, again = false; try { order = sessionStorage.getItem(SKEY); } catch (e) {}
+  if (sort) { sort.value = order === "newest" ? order : "match"; sort.classList.toggle("on", order === "newest"); again = order === "newest"; }  // Firefox keeps the old menu choice on reload
+  if (LIST && s && location.hash.startsWith("#q=")) { s.value = decodeURIComponent(location.hash.slice(3)); again = true; }  // Sent, opened from the palette
+  if (dates) { document.getElementById("dfrom").value = d.from || ""; document.getElementById("dto").value = d.to || ""; listReady = Promise.resolve(setDate(d.v)); }
+  else if (again) listReady = relist();
+  if (LIST && (dates || again)) { LIST.style.visibility = "hidden"; listReady.finally(() => { LIST.style.visibility = ""; }); }
+  if (LIST) paintMore(+LIST.dataset.total);
 }
 paintNav();
-if (location.hash.startsWith("#job-") || location.hash.startsWith("#sent-")) { const c = document.getElementById(location.hash.slice(1)); if (c) openJob(c); }
+listReady.then(() => {
+  const at = /^#(?:job|sent)-([\w-]+)$/.exec(location.hash), shown = LIST ? cards() : [];
+  if (LIST && at) showCard(at[1]);
+  else if (location.hash.startsWith("#q=") && shown.length === 1) openJob(shown[0]);  // one match: open it straight away
+});
 
 // Send and skip wait a few seconds first, so Undo can stop them before anything leaves.
 const DELAY = 6;
 let pending = null;
 function refreshEmpty() {
-  const left = cards().length, e = document.getElementById("empty");
-  if (e) e.hidden = left > 0;
+  const e = document.getElementById("empty");
+  if (e) e.hidden = listAny > document.querySelectorAll(".jobs .jc.gone").length;
   document.querySelectorAll(".jobs .jc").forEach(c => c.classList.contains("gone") ? navGone.add(c.dataset.id) : navGone.delete(c.dataset.id));  // the sidebar drops applied/skipped jobs at once, and takes them back on Undo
-  paintNav(); refreshUnread();
+  paintNav();
 }
 const toOf = c => c.querySelector(".jc-reply").to.value.trim();
 function queueAction(list, kind) {
@@ -1484,7 +1570,7 @@ async function repliedOnLinkedIn(card, btn) {
   try {
     const r = await fetch("/item/" + card.dataset.id + "/linkedin-replied", {method: "POST", headers: {"X-Requested-With": "fetch"}});
     const data = await r.json(); if (!r.ok) throw new Error(data.error || "failed");
-    navGone.add(card.dataset.id); card.remove(); updateBulk(); refreshEmpty(); toast("Moved to Sent. Nothing was emailed.");
+    navGone.add(card.dataset.id); card.remove(); relist(listMax); toast("Moved to Sent. Nothing was emailed.");
   } catch (err) { btn.disabled = false; toast("Could not finish: " + err.message, true); }
 }
 const applyMany = list => queueAction(list, "apply");
@@ -1517,6 +1603,7 @@ async function flushPending() {
       toast("Could not finish " + c.dataset.title + ": " + err.message, true);
     }
   }
+  relist(listMax);  // the next jobs take their place
   if (kind === "apply" && ok) toast(({{ 'true' if settings.send_enabled else 'false' }} ? "Sent " : "Saved drafts for ") + ok + (ok === 1 ? " reply." : " replies."));
 }
 // Leaving the page while a send is waiting: send it now rather than lose it.
@@ -1530,7 +1617,7 @@ window.addEventListener("pagehide", () => {
 // (nothing else on the page is touched, so a reply you're typing stays as it is).
 (function () {
   const el = document.getElementById("live"); if (!el) return;
-  let seq = {{ live_seq|default(0) }}, st = null, skew = 0, excelShown = "";
+  let seq = {{ live_seq|default(0) }}, rev = "", st = null, skew = 0, excelShown = "";
   const onReview = () => { const v = new URLSearchParams(location.search).get("view"); return !v || v === "review"; };
   const ago = s => (s = Math.max(0, Math.round(s))) < 60 ? s + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago";
   function paint() {
@@ -1542,30 +1629,16 @@ window.addEventListener("pagehide", () => {
     el.lastChild.textContent = st.checking ? "Checking Gmail…" : st.error ? "Gmail check failed, retrying" + (st.next_in != null ? " in " + ago(st.next_in).replace(" ago", "") : "")
                              : st.on ? last : "Auto-check off";
   }
-  async function addCards(ids) {  // fetch only the new cards and put each in its place for the sort you picked
-    const q = new URLSearchParams(location.search); q.set("only", ids.join(","));
-    const doc = new DOMParser().parseFromString(await (await fetch(location.pathname + "?" + q)).text(), "text/html");
-    const list = document.querySelector(".jobs"), added = [];
-    doc.querySelectorAll(".jobs .jc").forEach(c => {
-      if (!ids.includes(c.dataset.id) || document.getElementById(c.id)) return;
-      const node = document.importNode(c, true), order = curSort(); node.classList.add("fresh");
-      const next = [...list.querySelectorAll(":scope > .jc")].find(x => order(node, x) <= 0);
-      next ? next.before(node) : list.appendChild(node);
-      if (node.querySelector(".jdetails")) countBlanks(node);
-      added.push(node);
-    });
-    doc.querySelectorAll(".filters .fchip").forEach(f => { const mine = document.querySelector('.fchip[data-f="' + f.dataset.f + '"]'); if (mine) mine.textContent = f.textContent; });
-    const on = document.querySelector(".fchip.on"); if (on && on.onclick) on.onclick();  // a new card follows the filter you picked
-    paintWhen(added); const ds = document.getElementById("dsel"); if (ds) setDate(ds.value);  // ...and the date you picked
-    refreshEmpty();
-    return added;
+  async function addCards(ids) {  // the new cards go in their place for the sort, chip and dates you picked
+    const had = new Set(ids.filter(cardOf));
+    if (await relist(listMax + ids.length)) ids.forEach(id => { const c = cardOf(id); if (c && !had.has(id)) c.classList.add("fresh"); });
   }
   function announce(news) {
     news.slice(0, 3).forEach(e => {
       const t = document.createElement("div"); t.className = "toast";
       t.innerHTML = "<span></span> <a href='#'>Show</a> <button aria-label='Close'>✕</button>";
       t.firstChild.textContent = "New job from " + (e.from || "Gmail") + ": " + e.title;
-      t.querySelector("a").onclick = ev => { ev.preventDefault(); t.remove(); const c = document.getElementById("job-" + e.id); c ? openJob(c) : location.href = "/#job-" + e.id; };
+      t.querySelector("a").onclick = ev => { ev.preventDefault(); t.remove(); onReview() ? showCard(e.id) : location.href = "/#job-" + e.id; };
       t.lastChild.onclick = () => t.remove(); document.getElementById("toasts").appendChild(t);
       setTimeout(() => t.remove(), 12000);
     });
@@ -1573,7 +1646,7 @@ window.addEventListener("pagehide", () => {
   }
   async function poll() {
     try {
-      const r = await fetch("/api/live?since=" + seq); if (!r.ok) throw new Error(r.status);
+      const r = await fetch("/api/live?since=" + seq + "&rev=" + rev); if (!r.ok) throw new Error(r.status);
       st = await r.json(); skew = Date.now() / 1000 - st.now;
       if (st.excel && st.excel !== excelShown) toast(st.excel + " Your changes are kept and saved once it's closed.", true);
       excelShown = st.excel;
@@ -1582,7 +1655,7 @@ window.addEventListener("pagehide", () => {
         if (onReview() && document.querySelector(".jobs")) { try { await addCards(st.new.map(e => e.id)); } catch (e) {} }
         announce(st.new);
       }
-      if (st.stamps) { NAV.review = st.stamps.review; NAV.chat = st.stamps.chat; paintNav(); }  // new jobs, reads in other tabs
+      if (st.stamps) { rev = st.rev; NAV.review = st.stamps.review; NAV.chat = st.stamps.chat; paintNav(); }  // new jobs, reads in other tabs
     } catch (e) { /* the app may be restarting; try again on the next tick */ }
     paint();
   }
