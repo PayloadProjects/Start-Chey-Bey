@@ -41,6 +41,23 @@ assert.equal(await topShown(), false); await inApp(`W.scrollTo(0, 3000)`); await
 assert.ok(await inApp(`W.toast("hi"); const t=D.querySelector(".toast"), ok=t.getBoundingClientRect().bottom <= D.getElementById("totop").getBoundingClientRect().top; t.remove(); return ok`));
 await inApp(`D.getElementById("totop").click()`); await until(`${W}.scrollY === 0`); await until(`${D}.getElementById("totop").offsetHeight === 0`); console.log("1b back to top");
 
+// Every page comes back where you left it, with the jobs you had loaded; after "Back to top", at the top
+const at = () => ev(`return Math.round(${W}.scrollY)`), topJob = () => inApp(`return [...D.querySelectorAll(".jc")].find(c=>c.getBoundingClientRect().bottom > 80)?.id`);
+const nav = async v => { await ev(`const f=document.getElementById("app"); const l=new Promise(r=>f.addEventListener("load",r,{once:true})); ${D}.querySelector('.nav a[href*="view=${v}"]' + (${JSON.stringify(v)} ? "" : ', .nav a')).click(); await l`); await sleep(500); };
+await inApp(`D.querySelectorAll(".jc")[80].scrollIntoView()`); const y = await at(), job = await topJob(); assert.ok(y > 3000);
+await nav("sent"); assert.equal(await at(), 0); await inApp(`W.scrollTo(0, 1500)`); await nav("vendors"); await inApp(`D.querySelector(".vd-more").click(); D.getElementById("vdList").scrollTop = 4000; W.scrollTo(0, 60)`); const vy = await at();
+await nav(""); assert.equal(await shown(), 100); assert.equal(await topJob(), job); assert.ok(Math.abs(await at() - y) < 3); assert.ok(await topShown());
+await inApp(`D.getElementById("totop").click()`); await until(`${W}.scrollY === 0`);
+await nav("sent"); assert.equal(await at(), 1500); await nav("vendors"); assert.equal(await inApp(`return D.getElementById("vdList").scrollTop`), 4000); assert.equal(await at(), vy);
+await nav(""); assert.equal(await at(), 0);
+for (const v of ["submissions", "notes", "resumes", "templates", "skipped", "settings", "chat"]) {
+  await nav(v); await inApp(`W.scrollTo(0, 1e6)`); const end = await at(); await nav("sent"); await nav(v); assert.equal(await at(), end, v); if (["skipped", "settings", "templates"].includes(v)) assert.ok(end > 50, v); }
+// a search and a chip come back too, and a click on the page you're on starts it fresh
+await nav("sent"); await inApp(`const s=D.getElementById("search"); s.value="Developer 14"; s.dispatchEvent(new Event("input"))`); await until(`${D}.querySelectorAll(".jc").length === 11 || ${D}.querySelectorAll(".jc").length === 10`);
+await nav("vendors"); await nav("sent"); assert.equal(await inApp(`return D.getElementById("search").value`), "Developer 14"); assert.ok(await shown() < 12);
+await nav("sent"); assert.equal(await inApp(`return D.getElementById("search").value`), ""); assert.equal(await shown(), 50); assert.equal(await at(), 0);
+await view("review"); await inApp(`D.getElementById("more").click()`); await until(`${D}.querySelectorAll(".jc").length === 100`); console.log("1c every page comes back where you left it");
+
 await inApp(`const t=D.querySelector(".jc textarea"); t.closest(".jc").id="job-"+t.closest(".jc").dataset.id; W.openJob(t.closest(".jc")); t.value="typed"; W.kept=t`);
 await inApp(`W.setSort("newest")`); await sleep(500);
 assert.equal(await inApp(`return W.kept.isConnected && W.kept.value`), "typed");

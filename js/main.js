@@ -322,6 +322,7 @@ document.addEventListener("visibilitychange", async () => {  // back from editin
 
 // ---------- Buttons on the app's Settings and Resumes pages ----------
 window.JR = {
+  places: {},  // where you were on each page (see "Each page remembers" in templates/queue.html). Gone when this page loads again, so accounts never share it
   signIn: () => signIn(), otherAccount: () => signIn(true), signOut() { auth.signOut(); S.checker.stop(); reloadIf("settings"); },
   pickResumes: pickFolder,
   async rescan() {
