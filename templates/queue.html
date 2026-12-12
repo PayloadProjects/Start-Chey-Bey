@@ -68,6 +68,17 @@
   </span>{% endmacro %}
   {% if view == "vendors" %}{% include "_vendors.html" %}{% endif %}
   {% if view in ("review", "chat") %}
+  {# The Google Chat shortcut, for people who started before it existed. Gone once it's used (JR.fromChat) or closed. Also in Settings. #}
+  <div class="card" id="shortcut" hidden>
+    <b>Add jobs from Google Chat with one shortcut</b>
+    <p class="muted">Select a job in Chat, press the keys, and it opens here with a reply ready to check. Setting it up takes about 2 minutes, once.</p>
+    <div class="row">
+      <a class="btn" href="../extension.html" target="_blank">Show me the steps</a>
+      <button type="button" class="ghost" onclick="localStorage.setItem('chatShortcut', 'closed'); document.getElementById('shortcut').hidden = true">Not now</button>
+      <span class="muted">You can always find the steps in Settings.</span>
+    </div>
+  </div>
+  <script>document.getElementById("shortcut").hidden = !!localStorage.getItem("chatShortcut") || !/Chrome\//.test(navigator.userAgent) || /Mobi|Android/.test(navigator.userAgent);</script>
   {% if view == "chat" and people %}
   <div class="people">
     <a href="/?view=chat" class="person {{ 'on' if not by }}"><span class="pav all">All</span><span><b>Everyone</b><small>{{ counts.chat }} waiting</small></span></a>

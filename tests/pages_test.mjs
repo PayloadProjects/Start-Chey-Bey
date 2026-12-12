@@ -18,6 +18,12 @@ await ev(`const { Pipeline, newDb } = await import("/js/pipeline.js"), st = awai
 await go("/"); await click("Start without"); await until(`${D}?.querySelector("nav")`);
 
 await view("review");
+// the steps for the Chat shortcut are offered to people who are already in the app, until they close them; Settings keeps them
+const offered = () => inApp(`const c=D.getElementById("shortcut"); return !c.hidden && c.offsetHeight > 0 && c.querySelector("a").href`);
+assert.match(await offered(), /\/extension\.html$/); await view("chat"); assert.ok(await offered());
+await inApp(`[...D.querySelectorAll("#shortcut button")][0].click()`); assert.equal(await offered(), false);
+await view("settings"); assert.ok(await inApp(`return [...D.querySelectorAll("a")].some(a=>a.href.endsWith("/extension.html") && a.textContent.includes("steps") && a.offsetHeight)`));
+await view("review"); assert.equal(await offered(), false);
 assert.equal(await shown(), 50); assert.match(await inApp(`return D.getElementById("more").textContent`), /50 more of 80/);
 assert.match(await inApp(`return D.querySelector('[data-f="all"]').textContent`), /All 130/);
 await inApp(`D.getElementById("more").click()`); await until(`${D}.querySelectorAll(".jc").length === 100`); console.log("1 only 50 cards at first, more on a click");

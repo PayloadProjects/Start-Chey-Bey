@@ -108,6 +108,8 @@ await until(page(site), `!document.getElementById("start-job").hidden`); assert.
 await click(site, "Start new jobs"); await click(site, "Start without resumes");
 await has(site, 1); await sleep(300); assert.equal(await queued(), 0); console.log("2 site closed: it opens, the job waits, and is added once the jobs file is open");
 
+const card = () => run(page(site), `const f=document.getElementById("app"), l=new Promise(r=>f.addEventListener("load",r,{once:true})); f.src="app/?view=chat&x="+Math.random(); await l; return !f.contentDocument.getElementById("shortcut").hidden`);
+assert.equal(await card(), false);  // it works, so the steps aren't offered any more
 assert.equal(await press("j2"), SITE); await has(site, 2); console.log("3 site open: switches there and opens the job");
 assert.equal(await press("j2"), CHAT); assert.match(await toast(), /already/i); console.log("4 a repeat: stays in Chat and says so");
 assert.equal(await press("short"), CHAT); assert.match(await toast(), /too short/); console.log("5 an error: stays in Chat and says so");
