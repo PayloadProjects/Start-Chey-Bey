@@ -1310,7 +1310,7 @@ return o; };
 T["web_settings.html"] = (c, R) => { let o = "";
 o += ("<script nonce=\"");
 o += R.out(c.csp_nonce);
-o += ("\">ON[\"28714ae0d7\"] = function (event) { parent.JR.switchDb() };\nON[\"38cbcf1492\"] = function (event) { parent.JR.signIn() };\nON[\"6d9c9c89b3\"] = function (event) { parent.JR.downloadDb() };\nON[\"f263694d34\"] = function (event) { parent.JR.signOut() };\n</script>\n");
+o += ("\">ON[\"1f990d8aa5\"] = function (event) { parent.JR.otherAccount() };\nON[\"28714ae0d7\"] = function (event) { parent.JR.switchDb() };\nON[\"38cbcf1492\"] = function (event) { parent.JR.signIn() };\nON[\"6d9c9c89b3\"] = function (event) { parent.JR.downloadDb() };\nON[\"f263694d34\"] = function (event) { parent.JR.signOut() };\n</script>\n");
 o += ("\n<form method=\"post\" action=\"\u0001/settings\" class=\"card\" style=\"max-width:760px\">\n  <h3>Your details</h3>\n  <p class=\"muted\">Used at the end of every reply.</p>\n  <div class=\"row\"><input type=\"text\" name=\"candidate_name\" value=\"");
 o += R.out(R.get(c.config, "candidate_name"));
 o += ("\" placeholder=\"Your name\" aria-label=\"Your name\"></div>\n  <div class=\"row\"><input type=\"text\" name=\"candidate_phone\" value=\"");
@@ -1331,9 +1331,17 @@ o += ("> Check by itself every</label> <input type=\"number\" name=\"auto_check_
 o += R.out(R.get(c.config, "auto_check_seconds"));
 o += ("\" style=\"width:80px;font:inherit;padding:6px 8px;border:1px solid var(--border-strong);border-radius:7px\" aria-label=\"Seconds between checks\"> seconds while this tab is open</div>\n  <div class=\"row\"><button class=\"primary\">Save settings</button></div>\n</form>\n\n<div class=\"card\" style=\"max-width:760px\">\n  <h3>Gmail</h3>\n  <p class=\"muted\">");
 o += R.out((R.truth(c.account) ? R.cat("Signed in as ", c.account, ".") : "Not signed in."));
+o += (" ");
+if (R.truth(c.owner)) {
+o += ("This jobs file belongs to <b>");
+o += R.out(c.owner);
+o += ("</b>, and no other account can be used with it. Another Gmail account gets its own jobs file, so their jobs never mix.");
+} else {
+o += ("The first account you sign in with becomes the owner of this jobs file.");
+}
 o += (" Google ends each sign-in after about an hour; the app asks you to reconnect when that happens.</p>\n  <div class=\"row\">\n    <button type=\"button\" data-on-click=\"38cbcf1492\">");
 o += R.out((R.truth(c.account) ? "Sign in again" : "Sign in to Gmail"));
-o += ("</button>\n    ");
+o += ("</button>\n    <button type=\"button\" data-on-click=\"1f990d8aa5\">Use another Gmail account</button>\n    ");
 if (R.truth(c.account)) {
 o += ("<button type=\"button\" data-on-click=\"f263694d34\">Sign out</button>");
 }

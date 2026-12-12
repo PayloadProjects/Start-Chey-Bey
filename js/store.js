@@ -20,9 +20,37 @@ async function kv(mode, act) {
 export const recall = key => kv("readonly", s => s.get(key));
 export const remember = (key, value) => kv("readwrite", s => value === undefined ? s.delete(key) : s.put(value, key));
 
+// ---------- Your jobs files: one for each Gmail account ----------
+// A list of {file, address, name, folder, at}, the last one used first. file: the file on your computer (a handle the browser
+// gives), or the name of a copy kept inside this browser. folder: the resumes folder used with it.
+const sameFile = async (a, b) => typeof a === "string" || typeof b === "string" ? a === b : await a.isSameEntry(b);
+export const files = async () => await recall("files") || [];
+let turn = Promise.resolve();  // one change to the list at a time
+const change = fn => turn = turn.catch(() => {}).then(async () => {
+  const list = await files();
+  await remember("files", await fn(list) || list);
+});
+export async function find(file) {
+  for (const x of await files()) if (await sameFile(x.file, file)) return x;
+}
+/** Puts a jobs file at the top of the list, with what is new about it. */
+export const keep = (file, values = {}) => change(async list => {
+  const rest = [];
+  let old = {};
+  for (const x of list) { if (await sameFile(x.file, file)) old = x; else rest.push(x); }
+  return [{ ...old, ...values, file, at: now() }, ...rest];
+});
+export const forget = file => change(async list => {
+  const rest = [];
+  for (const x of list) if (!await sameFile(x.file, file)) rest.push(x);
+  return rest;
+});
+/** A new place inside this browser for a jobs file, so one account's copy never replaces another's. */
+export const newCopy = () => "copy-" + crypto.randomUUID();
+
 export const canUseFiles = "showSaveFilePicker" in window && "showDirectoryPicker" in window;
 const TYPES = [{ description: "Start-Chey-Bey jobs file", accept: { "application/json": [".json"] } }];
-export const pickNew = () => showSaveFilePicker({ id: "jobs", suggestedName: "job-replies.json", types: TYPES });
+export const pickNew = name => showSaveFilePicker({ id: "jobs", suggestedName: name, types: TYPES });
 export const pickExisting = async () => (await showOpenFilePicker({ id: "jobs", types: TYPES }))[0];
 /** Whether the browser lets us use a remembered file or folder. ask: true shows its question, and needs a click. */
 export async function allowed(handle, mode, ask = false) {
@@ -39,6 +67,8 @@ export class FileStore {
     this.seen = f.lastModified;
     return f.text();
   }
+  /** What the file holds now, without taking it as the version this tab knows. */
+  async peek() { return (await this.handle.getFile()).text(); }
   /** Something else changed the file since we last read or wrote it, e.g. another computer sharing the folder. */
   async changedOutside() { return this.seen && (await this.handle.getFile()).lastModified !== this.seen; }
   async write(text) {
@@ -50,9 +80,10 @@ export class FileStore {
 /** A copy inside this browser. */
 export class BrowserStore {
   about = "Kept inside this browser. Clearing the browser's data deletes it, so use Save a copy often. In Chrome or Edge it can be a real file that saves itself.";
-  read() { return recall("copy"); }
+  constructor(key) { this.key = key === "browser" ? "copy" : key; }  // "browser": from when there was only one
+  read() { return recall(this.key); }
   async changedOutside() { return false; }
-  write(text) { return remember("copy", text); }
+  write(text) { return remember(this.key, text); }
 }
 /** The demo: nothing is kept. */
 export class NoStore {
@@ -73,7 +104,8 @@ export class Saver {
     if (this.running) await this.running.catch(() => {});
     if (!this.dirty || this.stopped) return;
     this.running = (async () => {
-      if (await this.store.changedOutside() && !await this.onConflict()) { this.stopped = true; return; }
+      if (await this.store.changedOutside() && !await this.onConflict()) this.stopped = true;
+      if (this.stopped) return;  // also when it was stopped while that was being asked
       this.dirty = false;
       this.db.saved = now();
       try { await this.store.write(JSON.stringify(this.db)); this.onError(""); }

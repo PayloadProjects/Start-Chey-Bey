@@ -11,11 +11,21 @@ import { formatEmailDate, hex, match, now, strip, splitlines, words } from "./py
 export const DB_VERSION = 1;
 export const DEFAULT_SETTINGS = { gmail_address: "", candidate_name: "", candidate_phone: "", candidate_email: "",
   test_mode: true, test_recipient: "", send_enabled: false, days_back: 30, auto_check: true, auto_check_seconds: 60 };
-/** An empty jobs file. */
-export const newDb = () => ({ app: "job-replies", version: DB_VERSION, saved: "", settings: { ...DEFAULT_SETTINGS },
+/** An empty jobs file. address: the Gmail account it is for, when that's known already. */
+export const newDb = (address = "") => ({ app: "job-replies", version: DB_VERSION, saved: "",
+  settings: { ...DEFAULT_SETTINGS, gmail_address: address, candidate_email: address, test_recipient: address },
   emails: {}, submissions: [], notes: [], kv: {}, resumes: {}, gmail_seen: {}, bodies: {} });
 /** One plain email address: no names, lists or spaces, so a reply can never go to a second person. */
 export const ADDRESS = /^[^\s@<>,;:"\x00-\x1f\x7f]+@[^\s@<>,;:"\x00-\x1f\x7f]+\.[^\s@<>,;:"\x00-\x1f\x7f]+$/;
+/** One spelling for each Gmail account. Google ignores capitals, and at gmail.com also dots and anything after a "+". */
+export function account(address) {
+  const [, name, host] = /^([^@]+)@([^@]+)$/.exec(String(address || "").trim().toLowerCase()) || [];
+  if (!host) return "";
+  return /^(gmail|googlemail)\.com$/.test(host) ? name.split("+")[0].replace(/\./g, "") + "@gmail.com" : `${name}@${host}`;
+}
+export const sameAccount = (a, b) => !!account(a) && account(a) === account(b);
+/** Whether a jobs file holds anything that came from a person's email or was typed in. */
+export const hasData = db => [db.emails, db.gmail_seen, db.submissions, db.notes].some(x => Object.keys(x).length > 0);
 const JOB_ID = /^(?:chat-)?[0-9a-f]{16}$/;  // every id the app makes looks like this
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
 /** A jobs file may come from someone else. Test mode is off only if the file clearly says so, and links only go where the app puts them. */
@@ -33,6 +43,8 @@ function checked(db) {
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) if (typeof v === "string" && typeof s[k] !== "string") s[k] = v;
   s.test_mode = s.test_mode !== false; s.send_enabled = s.send_enabled === true; s.auto_check = s.auto_check !== false;
   if (!ADDRESS.test(s.test_recipient)) s.test_recipient = "";
+  s.gmail_address = s.gmail_address.trim();
+  if (!ADDRESS.test(s.gmail_address)) s.gmail_address = "";  // no owner: the app asks before it is used with an account
   s.days_back = between(s.days_back, 1, 90, 30); s.auto_check_seconds = between(s.auto_check_seconds, 30, 3600, 60);
   return db;
 }
@@ -66,6 +78,17 @@ export class Pipeline {
     this.updateOwn();
   }
   get settings() { return this.db.settings; }
+  /** The one Gmail account this jobs file belongs to, or "" until the first sign-in. */
+  get owner() { return this.settings.gmail_address; }
+  /** Locks the jobs file to a Gmail account. It can be done once: a file never moves to another account. */
+  claim(address) {
+    if (sameAccount(this.owner, address)) return;
+    if (this.owner) throw new Error(`This jobs file belongs to ${this.owner}, so it can't be used with ${address}.`);
+    if (!ADDRESS.test(address)) throw new Error("Google didn't say which account this is. Sign in again.");
+    const s = this.settings;
+    s.gmail_address = address;
+    this.saveSettings({ test_recipient: s.test_recipient || address, candidate_email: s.candidate_email || address });
+  }
   updateOwn() { const s = this.settings; ex.setOwnAddresses([s.gmail_address, s.candidate_email, s.test_recipient]); }
 
   // ---------- rows ----------
@@ -285,6 +308,7 @@ export class Pipeline {
   }
   /** Saves Settings. Waiting replies you haven't edited are written again with the new name, phone and email. */
   saveSettings(values) {
+    if ("gmail_address" in values) throw new Error("A jobs file stays with its Gmail account.");  // see claim()
     const before = { ...this.settings };
     Object.assign(this.settings, values);
     this.updateOwn();

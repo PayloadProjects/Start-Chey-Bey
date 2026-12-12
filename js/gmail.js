@@ -3,11 +3,12 @@
 // kept in memory only: never in the jobs file, never on disk. It can read emails and write drafts or send; not delete.
 import { automatedSender, tame } from "./extract.js";
 import { unescapeHtml } from "./py.js";
-import { emailId } from "./pipeline.js";
+import { emailId, sameAccount } from "./pipeline.js";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
 export const SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
 export class SignInNeeded extends Error { constructor() { super("Gmail is signed out. Click Reconnect Gmail at the top."); } }
+export class WrongAccount extends Error { constructor(owner) { super(`Stopped: this jobs file belongs to ${owner || "no Gmail account yet"}, not to the account that is signed in.`); } }
 
 // ---------- Sign in ----------
 export class Auth {
@@ -23,13 +24,14 @@ export class Auth {
       document.head.append(s);
     }));
   }
-  /** Opens Google's window. Must be called from a click, and load() must be done already, or the browser blocks it. */
+  /** Opens Google's window. Must be called from a click, and load() must be done already, or the browser blocks it.
+   *  hint: the account to sign in with. Without one, Google shows the list of accounts to pick from. */
   signIn(hint = "") {
     if (this.waiting) return this.waiting;
     return this.waiting = new Promise((ok, fail) => {
       if (!window.google?.accounts?.oauth2) throw new Error("Google's sign-in hasn't loaded yet. Try again in a moment.");
       google.accounts.oauth2.initTokenClient({
-        client_id: this.clientId, scope: SCOPES.join(" "), prompt: "", login_hint: hint || undefined,
+        client_id: this.clientId, scope: SCOPES.join(" "), prompt: hint ? "" : "select_account", login_hint: hint || undefined,
         callback: async r => {
           try {
             if (r.error) throw new Error("Google said: " + (r.error_description || r.error));
@@ -72,12 +74,19 @@ class Pace {
 }
 
 export class Gmail {
-  constructor(auth) { this.auth = auth; this.pace = new Pace(5000); }
+  /** owner(): the account the open jobs file belongs to. Nothing is read or written for any other account. */
+  constructor(auth, owner) { this.auth = auth; this.owner = owner; this.pace = new Pace(5000); }
+  /** Stops unless the account signed in right now is the one the open jobs file belongs to. */
+  check() {
+    if (!this.auth.address) throw new SignInNeeded();
+    if (!sameAccount(this.auth.address, this.owner())) throw new WrongAccount(this.owner());
+  }
   /** once: for drafts and sending, never repeated after an unclear failure, so nothing goes out twice. */
   async call(path, points, init = {}, once = false) {
     for (let attempt = 0; ; attempt++) {
       if (!this.auth.ok) { this.auth.drop(); throw new SignInNeeded(); }
       await this.pace.take(points);
+      this.check();  // right before every request, after any waiting
       let res;
       try { res = await fetch(API + path, { ...init, headers: { ...init.headers, Authorization: "Bearer " + this.auth.token } }); }
       catch {
@@ -85,7 +94,11 @@ export class Gmail {
         if (attempt < 3) { await wait(attempt); continue; }
         throw new Error("Couldn't reach Gmail. Check your connection.");
       }
-      if (res.ok) return res.json();
+      if (res.ok) {
+        const data = await res.json();
+        if (!once) this.check();  // and before anything that was read is used. A reply that went out is always recorded
+        return data;
+      }
       if (res.status === 401) { this.auth.drop(); throw new SignInNeeded(); }
       const busy = await limited(res);
       if (attempt < 6 && (busy || (res.status >= 500 && !once))) { await wait(attempt + (busy ? 2 : 0)); continue; }
