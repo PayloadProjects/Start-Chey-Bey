@@ -11,7 +11,7 @@
 {% set titles = {
   "review": ("From email", "Job emails from recruiters waiting for your reply"),
   "chat": ("From chat", "Jobs shared by " ~ by if by and by != nobody else "Jobs your colleagues shared in Google Chat"),
-  "sent": ("Sent" if settings.send_enabled else "Sent / drafted", "Every job you replied to"),
+  "sent": ("Sent" if settings.send_enabled else "Sent / drafted", "Every job you replied to" if settings.send_enabled else "Every job you replied to or saved a draft for"),
   "submissions": ("Submissions", "Jobs a vendor submitted you for"),
   "notes": ("Notes", "Call notes and anything else to remember"),
   "resumes": ("Resumes", "Read from the folder you picked; each job gets the best match"),
@@ -40,9 +40,9 @@
     <script id="nav-stamps" type="application/json">{{ nav_stamps|tojson }}</script>
     <div class="sidebar-foot">
       {% if settings.test_recipient %}
-      <div class="mode" data-tip="Test mode: replies go only to {{ settings.test_recipient }}"><span class="dot" style="background:#f79009"></span><div class="nl"><b>Test mode</b>Replies go only to <span class="addr" title="{{ settings.test_recipient }}">{{ settings.test_recipient }}</span></div></div>
+      <div class="mode" data-tip="Test mode: {{ "replies go" if settings.send_enabled else "drafts are addressed" }} only to {{ settings.test_recipient }}"><span class="dot" style="background:#f79009"></span><div class="nl"><b>Test mode</b>{{ "Replies go" if settings.send_enabled else "Drafts are addressed" }} only to <span class="addr" title="{{ settings.test_recipient }}">{{ settings.test_recipient }}</span></div></div>
       {% else %}
-      <div class="mode" data-tip="Live: replies go to recruiters"><span class="dot" style="background:#12b76a"></span><div class="nl"><b>Live</b>Replies go to recruiters</div></div>
+      <div class="mode" data-tip="Live: {{ "replies go" if settings.send_enabled else "drafts are addressed" }} to recruiters"><span class="dot" style="background:#12b76a"></span><div class="nl"><b>Live</b>{{ "Replies go" if settings.send_enabled else "Drafts are addressed" }} to recruiters</div></div>
       {% endif %}
       <div class="mode" data-tip="{{ 'Sending on: Approve sends the email' if settings.send_enabled else 'Sending off: Approve saves a Gmail draft' }}"><span class="dot" style="background:{{ '#12b76a' if settings.send_enabled else '#98a2b3' }}"></span><div class="nl"><b>{{ "Sending on" if settings.send_enabled else "Sending off" }}</b>{{ "Approve sends the email" if settings.send_enabled else "Approve saves a Gmail draft" }}</div></div>
       <button type="button" class="side-toggle" onclick="toggleSidebar()" aria-label="Collapse sidebar" data-tip="Expand sidebar (⌘\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg><span class="nl">Collapse</span><kbd class="nl">⌘\</kbd></button>
@@ -141,7 +141,7 @@
       <div class="jc-act">
         <button type="button" class="icon readbtn" title="{{ 'Mark as read' if not item.read_at else 'Mark as unread' }}" onclick="toggleRead(this.closest('.jc'))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
         <button type="button" class="icon" title="Not applying" onclick="skipJob(this.closest('.jc'))"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
-        <button type="button" class="primary" onclick="applyMany([this.closest('.jc')])" ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>{{ "Reply…" if item.linkedin else ("Apply" if settings.send_enabled else "Draft") }}</button>
+        <button type="button" class="primary" onclick="applyMany([this.closest('.jc')])"{% if item.linkedin %} title="Opens the job so you can choose LinkedIn or email. Nothing goes out yet."{% endif %}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>{{ "LinkedIn…" if item.linkedin else ("Apply" if settings.send_enabled else "Draft") }}</button>
         <span class="chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
       </div>
     </div>
@@ -1565,7 +1565,8 @@ function queueAction(list, kind) {
   updateBulk(); refreshEmpty();
   const send = {{ 'true' if settings.send_enabled else 'false' }};
   const what = kind === "skip" ? (list.length === 1 ? "Skipped " + list[0].dataset.title : "Skipped " + list.length + " jobs")
-    : (send ? "Sending " : "Drafting ") + (list.length === 1 ? "reply to " + toOf(list[0]) : list.length + " replies");
+    : send ? "Sending " + (list.length === 1 ? "reply to " + toOf(list[0]) : list.length + " replies")
+    : "Saving " + (list.length === 1 ? "a Gmail draft to " + toOf(list[0]) : list.length + " Gmail drafts");
   document.getElementById("undoMsg").textContent = what;
   const u = document.getElementById("undo"); u.classList.remove("on"); void u.offsetWidth; u.classList.add("on");
   pending = {list, kind, timer: setTimeout(flushPending, DELAY * 1000)};
@@ -1615,7 +1616,7 @@ async function flushPending() {
     }
   }
   relist(listMax);  // the next jobs take their place
-  if (kind === "apply" && ok) toast(({{ 'true' if settings.send_enabled else 'false' }} ? "Sent " : "Saved drafts for ") + ok + (ok === 1 ? " reply." : " replies."));
+  if (kind === "apply" && ok) toast({{ 'true' if settings.send_enabled else 'false' }} ? "Sent " + ok + (ok === 1 ? " reply." : " replies.") : "Saved " + ok + (ok === 1 ? " Gmail draft." : " Gmail drafts.") + " Nothing was sent.");
 }
 // Leaving the page while a send is waiting: send it now rather than lose it.
 window.addEventListener("pagehide", () => {
@@ -1637,7 +1638,7 @@ window.addEventListener("pagehide", () => {
     el.hidden = false; el.classList.toggle("err", !!st.error); el.classList.toggle("off", !st.on);
     el.title = st.error || (st.on ? "Gmail is checked on its own every " + st.interval + " seconds. Only while this tab is open. It only reads emails; nothing is sent."
                                   : "Not checking by itself. Sign in to Gmail, or turn it on in Settings.");
-    el.lastChild.textContent = st.checking ? "Checking Gmail…" : st.error ? "Gmail check failed, retrying" + (st.next_in != null ? " in " + ago(st.next_in).replace(" ago", "") : "")
+    el.lastChild.textContent = st.checking ? "Checking Gmail…" : st.error ? "Check failed, retry" + (st.next_in != null ? " in " + ago(st.next_in).replace(" ago", "") : "")
                              : st.on ? last : "Auto-check off";
   }
   async function addCards(ids) {  // the new cards go in their place for the sort, chip and dates you picked

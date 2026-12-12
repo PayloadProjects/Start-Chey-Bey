@@ -18,6 +18,13 @@ await ev(`const { Pipeline, newDb } = await import("/js/pipeline.js"), st = awai
 await go("/"); await click("Start without"); await until(`${D}?.querySelector("nav")`);
 
 await view("review");
+// the header keeps still whatever the Gmail status says, 4-digit counts fit the sidebar, and with sending off nothing claims to send
+const spots = () => inApp(`return [".chatbtn",".kopen",".topbar form button"].map(q=>Math.round(D.querySelector(q).getBoundingClientRect().left)).join()`), still = await spots();
+for (const t of ["", "Checking Gmail…", "Last checked 59m ago", "Check failed, retry in 30s"]) { await inApp(`const l=D.getElementById("live"); l.hidden=${!t}; l.lastChild.textContent=${JSON.stringify(t)}`); assert.equal(await spots(), still, t);
+  assert.ok(await inApp(`const s=D.getElementById("live").lastChild; return s.scrollWidth <= s.clientWidth`), "cut off: " + t); }
+await inApp(`D.querySelector(".topbar form button").textContent="Checking…"`); assert.equal(await spots(), still);
+assert.ok(await inApp(`const a=D.querySelector(".nav a"), n=[...a.querySelectorAll(".ucount,.count")]; n.forEach(x=>x.textContent="8888"); return n[1].getBoundingClientRect().right <= a.getBoundingClientRect().right - 9 && n.every(x=>x.scrollWidth <= x.clientWidth)`), "counts are cut off");
+assert.match(await inApp(`return D.querySelector(".sidebar-foot").textContent`), /Drafts are addressed[^]*Sending off/); await view("review");
 // the steps for the Chat shortcut are offered to people who are already in the app, until they close them; Settings keeps them
 const offered = () => inApp(`const c=D.getElementById("shortcut"); return !c.hidden && c.offsetHeight > 0 && c.querySelector("a").href`);
 assert.match(await offered(), /\/extension\.html$/); await view("chat"); assert.ok(await offered());

@@ -10,7 +10,7 @@
   --shadow-lg: 0 12px 32px -8px rgba(16, 24, 40, .18);
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --sidebar: 236px;
+  --sidebar: 252px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -32,11 +32,11 @@ code { font-family: var(--mono); background: var(--surface-2); border: 1px solid
 .nav a.on { background: var(--accent-soft); color: var(--accent-text); }
 .nav a svg { width: 17px; height: 17px; flex: none; opacity: .85; }
 .nav .count { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2);
-              border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; min-width: 22px; text-align: center; }
+              border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; min-width: 22px; text-align: center; flex: none; }
 .nav a.on .count { background: #fff; color: var(--accent-text); border-color: #c7d2fe; }
 .nav .ucount { margin-left: auto; font-size: 12px; font-weight: 700; color: #fff; background: #2563eb; border-radius: 999px;
-               padding: 0 7px; min-width: 22px; text-align: center; }
-.nav .ucount:not([hidden]) + .count { margin-left: 6px; }
+               padding: 0 6px; min-width: 22px; text-align: center; flex: none; }
+.nav .ucount:not([hidden]) + .count { margin-left: -5px; }  /* pulls into the row's gap, so two 4-digit counts fit */
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 4px 0; }
 .mode { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--text-2); background: var(--surface-2);
         border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 10px; line-height: 1.35; }
@@ -589,6 +589,10 @@ html.side-collapsed .side-toggle:hover { color: var(--accent); border-color: #c7
 /* "Last checked 12s ago" next to Check Gmail: Gmail is checked on its own while the app runs */
 .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .live .dot { width: 7px; height: 7px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgba(18, 183, 106, .15); }
+/* fixed slots: changing words never move the buttons beside them, also before the first check fills this in */
+.live > span:last-child { width: 150px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.live[hidden] { visibility: hidden; }
+.topbar form button { min-width: 126px; justify-content: center; }
 .live.off .dot { background: #98a2b3; box-shadow: none; }
 .live.err { color: #b42318; } .live.err .dot { background: #f04438; box-shadow: 0 0 0 3px rgba(240, 68, 56, .15); }
 .jc.fresh { animation: jc-fresh 2.5s ease-out; }
