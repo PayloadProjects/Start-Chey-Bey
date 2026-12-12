@@ -10,3 +10,4 @@ job-replies*.json
 .DS_Store
 __pycache__/
 web/
+.claude/
