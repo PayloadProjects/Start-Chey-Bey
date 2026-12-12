@@ -125,6 +125,7 @@ index.html + js/main.js   the tab that stays open: the jobs, resumes folder, Gma
 | `js/extract.js`, `js/techstack.js`, `js/matching.js` | reads an email, finds its skills, picks the resume that fits |
 | `js/reply.js`, `js/vendors.js` | writes the reply; groups recruiters by company |
 | `js/gmail.js` | sign-in, reading, drafts and sending, through Google's Gmail API |
+| `js/start.js` | opens the app after checking for newer files, so an update shows at the next visit. A new file in `js/` goes on its list. |
 | `js/store.js`, `js/backup.js` | the browser's database; the backup folder |
 | `js/folder.js`, `js/docx.js` | the resumes folder; reading Word files and writing the Excel download |
 | `js/demo.js` | the made-up Gmail and resumes for `?demo` |
@@ -139,7 +140,7 @@ The pages are the templates in `templates/`. After changing one, build again:
 .venv/bin/python tools/build.py
 ```
 
-Then run the checks. They need Node, and the last three need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
+Then run the checks. They need Node, and the last four need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
 
 ```bash
 python3 tests/mail_test.py
@@ -165,9 +166,13 @@ node tests/storage_test.mjs
 node tests/pages_test.mjs
 ```
 
+```bash
+node tests/update_test.mjs
+```
+
 `security_test.mjs` repeats the attacks from the December 2026 security check, and `accounts_test.mjs` changes Gmail accounts in real
 Chrome with a pretend Google. `storage_test.mjs` makes every kind of change and reads it back, and opens damaged, tampered and half-written
-backups. `pages_test.mjs` checks the long lists.
+backups. `pages_test.mjs` checks the long lists, and `update_test.mjs` that an update shows at the next visit.
 
 The site is at <https://payloadprojects.github.io/Start-Chey-Bey/>. A push to `main` publishes it. This repository is public: never put a
 jobs file, resume or password in it.
