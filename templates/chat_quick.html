@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <title>Start-Chey-Bey</title>
 <link rel="stylesheet" href="/static/app.css?v={{ css_version() if css_version is defined else 1 }}">
+<script>if (localStorage.getItem("theme")) document.documentElement.dataset.theme = localStorage.getItem("theme");</script>
 <style>
   body { display: block; padding: 18px 20px; background: var(--bg, #f7f8fa); }
   .q { font-size: 14px; line-height: 1.45; }
   .q b { display: block; font-size: 15px; margin-bottom: 4px; }
-  .q.ok b { color: #15803d; } .q.err b { color: #b91c1c; }
+  .q.ok b { color: var(--green); } .q.err b { color: var(--red); }
   .q .acts { margin-top: 12px; display: flex; gap: 8px; }
   .q .muted { color: #6b7280; font-size: 12.5px; }
 </style>

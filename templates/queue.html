@@ -6,6 +6,7 @@
 <title>{{ {"review": "From email", "chat": "From chat", "sent": "Sent", "submissions": "Submissions", "notes": "Notes", "resumes": "Resumes", "templates": "Templates", "skipped": "Not applying", "vendors": "Vendors", "settings": "Settings"}[view] }} · Start-Chey-Bey</title>
 <link rel="stylesheet" href="/static/app.css?v={{ css_version() if css_version is defined else 1 }}">
 <script>if (localStorage.getItem("sideCollapsed") === "1") document.documentElement.classList.add("side-collapsed");</script>
+<script>if (localStorage.getItem("theme")) document.documentElement.dataset.theme = localStorage.getItem("theme");  // Light/Dark button, before first paint</script>
 </head>
 <body>
 {% set titles = {
@@ -45,6 +46,7 @@
       <div class="mode" data-tip="Live: {{ "replies go" if settings.send_enabled else "drafts are addressed" }} to recruiters"><span class="dot" style="background:#12b76a"></span><div class="nl"><b>Live</b>{{ "Replies go" if settings.send_enabled else "Drafts are addressed" }} to recruiters</div></div>
       {% endif %}
       <div class="mode" data-tip="{{ 'Sending on: Approve sends the email' if settings.send_enabled else 'Sending off: Approve saves a Gmail draft' }}"><span class="dot" style="background:{{ '#12b76a' if settings.send_enabled else '#98a2b3' }}"></span><div class="nl"><b>{{ "Sending on" if settings.send_enabled else "Sending off" }}</b>{{ "Approve sends the email" if settings.send_enabled else "Approve saves a Gmail draft" }}</div></div>
+      <button type="button" class="theme-toggle" onclick="toggleTheme()" aria-pressed="false" data-tip="Dark mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="nl">Dark mode</span></button>
       <button type="button" class="side-toggle" onclick="toggleSidebar()" aria-label="Collapse sidebar" data-tip="Expand sidebar (⌘\)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg><span class="nl">Collapse</span><kbd class="nl">⌘\</kbd></button>
     </div>
   </aside>
@@ -696,6 +698,15 @@ Thanks,
   const b = document.getElementById("totop"), look = () => { b.hidden = scrollY < 400; };
   addEventListener("scroll", look, {passive: true}); look();
 }
+// Dark mode: follows the computer's setting until the Light/Dark button is used, then remembers the choice (colours: light-dark() in app.css).
+const isDark = () => document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+function toggleTheme() {
+  const theme = isDark() ? "light" : "dark";
+  localStorage.setItem("theme", theme);
+  document.documentElement.dataset.theme = parent.document.documentElement.dataset.theme = theme;  // the bar above the app too
+  document.querySelector(".theme-toggle").setAttribute("aria-pressed", String(isDark()));
+}
+document.querySelector(".theme-toggle").setAttribute("aria-pressed", String(isDark()));
 // Sidebar collapses to an icon rail (toggle at its bottom, or ⌘\ / Ctrl+\ / [). The choice is remembered.
 function toggleSidebar(force) {
   const html = document.documentElement;
