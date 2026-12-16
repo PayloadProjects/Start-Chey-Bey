@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { UNLOCK } from "./chrome.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url)), tmp = mkdtempSync(tmpdir() + "/extension-"), EXT = tmp + "/ext";
 const SITE = "https://payloadprojects.github.io/Start-Chey-Bey/", CHAT = "https://chat.google.com/room";
@@ -62,7 +63,7 @@ async function until(session, test) {
 }
 const targets = async () => (await cdp("Target.getTargets")).targetInfos;
 const attach = async id => { const { sessionId } = await cdp("Target.attachToTarget", { targetId: id, flatten: true }); await cdp("Runtime.enable", {}, sessionId); return sessionId; };
-const nofiles = "delete window.showOpenFilePicker";  // jobs kept inside the browser: no file question to answer
+const nofiles = UNLOCK + "delete window.showOpenFilePicker";  // jobs kept inside the browser: no file question to answer
 async function open(url) {
   const { targetId } = await cdp("Target.createTarget", { url: "about:blank" }), s = await attach(targetId);
   await cdp("Page.enable", {}, s);

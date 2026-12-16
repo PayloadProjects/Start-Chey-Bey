@@ -10,13 +10,14 @@
 <link rel="stylesheet" href="static/app.css">
 <link rel="stylesheet" href="shell.css">
 <script src="js/theme.js"></script>
+<script type="module" src="js/lock.js"></script>
 </head>
 <body>
 <!-- The bar above the app: Gmail sign-in, progress and anything that needs you. Empty most of the time. -->
 <div id="strip" role="status" hidden><span id="strip-text"></span><button type="button" id="strip-go" hidden></button><button type="button" id="strip-x" aria-label="Close" hidden>✕</button></div>
 <iframe id="app" title="Start-Chey-Bey" hidden></iframe>
 
-<main id="start">
+<main id="start" hidden>
   <div class="start-card">
     <div class="brand"><span class="logo"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>Start-Chey-Bey</div>
     <p id="start-job" role="status" hidden>Your job from Google Chat is waiting. It's added as soon as your jobs are open.</p>

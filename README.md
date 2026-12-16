@@ -106,6 +106,18 @@ After changing it, raise `version` in `extension/manifest.json` and make the dow
 node tests/extension_test.mjs
 ```
 
+## The passcode
+
+Both pages (`index.html`, also as `?demo`, and `extension.html`) ask for a passcode before anything else runs or shows. A browser that had it right
+once isn't asked again. `js/lock.js` holds only its SHA-256 hash. To change it, put a new hash in `HASH` there; every browser is then asked again:
+
+```bash
+read -rs "p?New passcode: " && printf %s "$p" | shasum -a 256
+```
+
+It keeps casual visitors out and is **not strong security**: the check runs in the visitor's browser, and the site's files can still be opened by their
+address. A short passcode can also be worked out from its hash, so don't use one you use elsewhere.
+
 ## How it works
 
 ```
@@ -125,6 +137,7 @@ index.html + js/main.js   the tab that stays open: the jobs, resumes folder, Gma
 | `js/extract.js`, `js/techstack.js`, `js/matching.js` | reads an email, finds its skills, picks the resume that fits |
 | `js/reply.js`, `js/vendors.js` | writes the reply; groups recruiters by company |
 | `js/gmail.js` | sign-in, reading, drafts and sending, through Google's Gmail API |
+| `js/lock.js` | the passcode screen |
 | `js/start.js` | opens the app after checking for newer files, so an update shows at the next visit. A new file in `js/` goes on its list. |
 | `js/store.js`, `js/backup.js` | the browser's database; the backup folder |
 | `js/folder.js`, `js/docx.js` | the resumes folder; reading Word files and writing the Excel download |
@@ -140,7 +153,7 @@ The pages are the templates in `templates/`. After changing one, build again:
 .venv/bin/python tools/build.py
 ```
 
-Then run the checks. They need Node, and the last four need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
+Then run the checks. They need Node, and the last five need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
 
 ```bash
 python3 tests/mail_test.py
@@ -170,9 +183,14 @@ node tests/pages_test.mjs
 node tests/update_test.mjs
 ```
 
+```bash
+node tests/lock_test.mjs
+```
+
 `security_test.mjs` repeats the attacks from the December 2026 security check, and `accounts_test.mjs` changes Gmail accounts in real
 Chrome with a pretend Google. `storage_test.mjs` makes every kind of change and reads it back, and opens damaged, tampered and half-written
 backups. `pages_test.mjs` checks the long lists, and `update_test.mjs` that an update shows at the next visit.
+`lock_test.mjs` checks that nothing opens without the passcode; with `PASSCODE=…` in front it also types the right one.
 
 The site is at <https://payloadprojects.github.io/Start-Chey-Bey/>. A push to `main` publishes it. This repository is public: never put a
 jobs file, resume or password in it.

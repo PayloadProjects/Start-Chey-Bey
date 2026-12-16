@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Get the Chrome extension · Start-Chey-Bey</title>
 <link rel="stylesheet" href="static/app.css">
+<script type="module" src="js/lock.js"></script>
 <style>
   main { max-width: 680px; margin: 0 auto; padding: 36px 20px 60px; }
   h1 { font-size: 24px; margin: 0 0 8px; } h2 { font-size: 16px; margin: 0 0 8px; }
@@ -16,7 +17,7 @@
 </style>
 </head>
 <body>
-<main>
+<main hidden>
   <p><a href="./">← Start-Chey-Bey</a></p>
   <h1>Add jobs from Google Chat with one shortcut</h1>
   <p>Select a job description in Google Chat, press the shortcut, and it opens in Start-Chey-Bey with your best resume and a reply ready to check. The extension is free and works in Chrome and Edge on a computer.</p>
@@ -60,5 +61,6 @@
     <p>It doesn't update itself. For a new version, download it again, replace the files in the folder, and click the round arrow on its card on the extensions page.</p>
   </div>
 </main>
+<noscript>Start-Chey-Bey needs JavaScript.</noscript>
 </body>
 </html>
