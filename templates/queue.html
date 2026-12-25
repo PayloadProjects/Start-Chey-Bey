@@ -202,9 +202,9 @@
           <form method="post" action="/item/{{ item.message_id }}/resume-choice" class="sp-pick">
             <select name="resume_id" aria-label="Resume to attach" onchange="this.form.submit()">
               {% for r in item.resume_scores %}<option value="{{ r.id }}" {{ 'selected' if item.resume and item.resume.id == r.id }}>{{ r.name }} · fit {{ r.fit|round|int }} · {{ r.coverage }}% of skills{{ " · best match" if r.best }}{{ " · not a full resume" if not r.usable }}</option>{% endfor %}
-              {% if not item.resume %}<option value="" selected>(file not found, pick one)</option>{% endif %}
+              {% if not item.resume or item.resume.missing %}<option value="" selected disabled>(file not found, pick one)</option>{% endif %}
             </select>
-            {% if item.resume %}<a class="resume-link btn" data-id="{{ item.resume.id }}" data-name="{{ item.resume.name }}">View</a>{% endif %}
+            {% if item.resume and not item.resume.missing %}<a class="resume-link btn" data-id="{{ item.resume.id }}" data-name="{{ item.resume.name }}">View</a>{% endif %}
           </form>
           <div class="why-line">
           {% if top and item.tech_stack %}

@@ -192,14 +192,14 @@ export class Pipeline {
   resumeFor(item) {
     if (!item.resume_path) return null;
     const file = item.resume_path.split("/").pop();
-    const r = this.resumes.find(r => r.id === item.resume_path) || this.resumes.find(r => r.id.split("/").pop() === file);
+    const r = this.resumes.find(r => r.id === item.resume_path);
     if (r) return r;
     const known = this.db.resumes[item.resume_path];
     return { id: item.resume_path, name: (known && known.name) || file.replace(/\.\w+$/, ""), missing: true };
   }
   scoreAll(stack, title = "", jd = "", key = "") {
     if (!key) return rank(stack, this.resumes, title, jd);
-    const sig = JSON.stringify([stack, title]), hit = this.scores.get(key);  // remembered per job: the page asks on every redraw
+    const sig = JSON.stringify([stack, title, jd]), hit = this.scores.get(key);  // remembered per job: the page asks on every redraw
     if (hit && hit.sig === sig) return hit.rows;
     const rows = rank(stack, this.resumes, title, jd);
     this.scores.set(key, { sig, rows });
@@ -215,7 +215,10 @@ export class Pipeline {
     let n = 0;
     if (!this.resumes.length) return 0;
     for (const item of this.byStatus("pending_review")) {
-      const current = this.resumeFor(item), keep = current && !current.missing && item.resume_manual;
+      const current = this.resumeFor(item);
+      // Never replace an explicitly chosen attachment just because its file disappeared.
+      if (item.resume_manual && current?.missing) continue;
+      const keep = current && item.resume_manual;
       const best = keep ? current : this.resumes.find(r => r.id === this.scoresFor(item)[0].id);
       const next = this.withResume(item.tech_stack || {}, best);
       if (next.resume_path !== item.resume_path || next.coverage !== item.coverage || String(next.missing) !== String(item.missing)) {

@@ -51,7 +51,7 @@ await ev(`const { st, P } = T, db = await T.make("abc@gmail.com", 30); db.settin
   await post("/templates/add", { name: "Mine", body: "Hi, yes." }); const t = o.app.templates.all?.().at(-1).id || o.app.db.kv.templates.at?.(-1)?.id; if (t) await post("/item/" + ids[1] + "/template", { template_id: String(t) });
   await post("/settings", { candidate_name: "New Name", candidate_phone: "1", candidate_email: "abc@gmail.com", test_recipient: "abc@gmail.com", test_mode: "1", days_back: "5" });
   await post("/jobs/read", {}, { ids: ids.slice(0, 5), read: true }); await post("/jobs/read", {}, { ids: ids.slice(0, 2), read: false });
-  for (const id of ids.slice(0, 4)) await post("/item/" + id + "/approve", { subject: "Re: x", body: "My answer " + id, to: "r@v.com" });
+  for (const id of ids.slice(0, 4)) await post("/item/" + id + "/approve", { review_state: o.app.reviewState(o.app.get(id)), subject: "Re: x", body: "My answer " + id, to: "r@v.com" });
   if (o.app.db.emails[ids[0]].reply_body !== undefined || o.app.db.emails[ids[0]].job.job_description !== undefined || o.app.db.emails[ids[5]].job.job_description === undefined) throw new Error("only waiting jobs keep their texts in memory");
   await post("/item/" + ids[0] + "/details", { end_client: "Other" }); await post("/item/" + ids[0] + "/skills", { add: "Docker" }); await post("/item/" + ids[0] + "/submission");
   await post("/submission/" + ids[0], { dl_shared: "yes", client: "C" }); await post("/item/" + ids[1] + "/submission"); await post("/submission/" + ids[1] + "/remove");

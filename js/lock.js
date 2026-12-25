@@ -8,7 +8,7 @@ if (kept !== HASH) await new Promise(open => {  // a new passcode has another ha
   const form = document.createElement("form");
   form.id = "lock"; form.className = "card";
   form.innerHTML = `<h1>Start-Chey-Bey</h1><label for="lock-code">Enter the passcode to continue</label>
-    <input type="password" id="lock-code" autocomplete="current-password" required autofocus>
+    <input type="password" aria-label="Passcode" id="lock-code" autocomplete="current-password" required autofocus>
     <p class="err" role="alert"></p><button class="primary">Open</button>`;
   const code = form.querySelector("input"), error = form.querySelector(".err");
   form.onsubmit = async e => {

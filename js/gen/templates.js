@@ -492,11 +492,11 @@ o += ("</option>");
 }
 }
 o += ("\n              ");
-if (R.truth(!R.truth(R.get(v_item, "resume")))) {
-o += ("<option value=\"\" selected>(file not found, pick one)</option>");
+if (R.truth(R.or(!R.truth(R.get(v_item, "resume")), () => R.get(R.get(v_item, "resume"), "missing")))) {
+o += ("<option value=\"\" selected disabled>(file not found, pick one)</option>");
 }
 o += ("\n            </select>\n            ");
-if (R.truth(R.get(v_item, "resume"))) {
+if (R.truth(R.and(R.get(v_item, "resume"), () => !R.truth(R.get(R.get(v_item, "resume"), "missing"))))) {
 o += ("<a class=\"resume-link btn\" data-id=\"");
 o += R.out(R.get(R.get(v_item, "resume"), "id"));
 o += ("\" data-name=\"");
@@ -1252,7 +1252,7 @@ o += ("\n    <button type=\"button\" class=\"");
 o += R.out((R.truth(!R.truth(R.get(c.folder, "name"))) ? "primary" : undefined));
 o += ("\" data-on-click=\"abe96dd937\">");
 o += R.out((R.truth(R.get(c.folder, "name")) ? "Pick another folder" : "Pick your resumes folder"));
-o += ("</button>\n  </div>\n  <p class=\"muted\">Keep your resumes as Word files (.docx) in one folder on your computer. They are read in this tab each time you open the app, and they never leave your computer except as the attachment of a reply you approve. For every job, the app checks each resume against the job's skills, picks the best match and tells you what's missing. To add, change or remove a resume, do it in the folder, then click <b>Check the folder again</b>.</p>\n  ");
+o += ("</button>\n  </div>\n  <p class=\"muted\">Keep your resumes as Word files (.docx) or PDFs with selectable text in one folder on your computer. They are read in this tab each time you open the app, and they never leave your computer except as the attachment of a reply you approve. For every job, the app checks each resume against the job's skills, picks the best match and tells you what's missing. To add, change or remove a resume, do it in the folder, then click <b>Check the folder again</b>.</p>\n  ");
 if (R.truth(R.get(c.folder, "ignored"))) {
 o += ("<p class=\"muted\">Left out: ");
 {
@@ -1314,13 +1314,13 @@ o += ("</td>\n  </tr>\n  ");
 }
 o += ("\n</table>\n");
 } else {
-o += ("\n<div class=\"empty\"><b>No resumes yet</b>Pick the folder that holds your Word resumes.</div>\n");
+o += ("\n<div class=\"empty\"><b>No resumes yet</b>Pick the folder that holds your Word or PDF resumes.</div>\n");
 }
 return o; };
 T["web_settings.html"] = (c, R) => { let o = "";
 o += ("<script nonce=\"");
 o += R.out(c.csp_nonce);
-o += ("\">ON[\"1f990d8aa5\"] = function (event) { parent.JR.otherAccount() };\nON[\"28714ae0d7\"] = function (event) { parent.JR.switchDb() };\nON[\"38cbcf1492\"] = function (event) { parent.JR.signIn() };\nON[\"6d9c9c89b3\"] = function (event) { parent.JR.downloadDb() };\nON[\"c93cf41a9a\"] = function (event) { parent.JR.pickBackup() };\nON[\"f263694d34\"] = function (event) { parent.JR.signOut() };\n</script>\n");
+o += ("\">ON[\"1f990d8aa5\"] = function (event) { parent.JR.otherAccount() };\nON[\"28714ae0d7\"] = function (event) { parent.JR.switchDb() };\nON[\"38cbcf1492\"] = function (event) { parent.JR.signIn() };\nON[\"432be59faf\"] = function (event) { parent.JR.downloadProtected() };\nON[\"6d9c9c89b3\"] = function (event) { parent.JR.downloadDb() };\nON[\"a6d5c77c14\"] = function (event) { parent.JR.lockNow() };\nON[\"c93cf41a9a\"] = function (event) { parent.JR.pickBackup() };\nON[\"f263694d34\"] = function (event) { parent.JR.signOut() };\n</script>\n");
 o += ("\n<form id=\"preferences\" method=\"post\" action=\"\u0001/settings\" class=\"card\" style=\"max-width:760px\">\n  <h3>Your details</h3>\n  <p class=\"muted\">Used at the end of every reply.</p>\n  <div class=\"row\"><input type=\"text\" name=\"candidate_name\" value=\"");
 o += R.out(R.get(c.config, "candidate_name"));
 o += ("\" placeholder=\"Your name\" aria-label=\"Your name\"></div>\n  <div class=\"row\"><input type=\"text\" name=\"candidate_phone\" value=\"");
@@ -1337,7 +1337,9 @@ o += ("> Replies go only to my test address, never to a recruiter</label></div>\
 o += R.out(R.get(c.config, "test_recipient"));
 o += ("\" placeholder=\"Test address, e.g. your own email\" aria-label=\"Test address\"></div>\n  <div class=\"row\"><label><input type=\"checkbox\" name=\"send_enabled\" value=\"1\" ");
 o += R.out((R.truth(R.get(c.config, "send_enabled")) ? "checked" : undefined));
-o += ("> Approving sends the email (off: it saves a draft in Gmail)</label></div>\n\n  <h3 style=\"margin-top:22px\">Checking Gmail</h3>\n  <div class=\"row\"><label>Look at emails from the last <input type=\"number\" name=\"days_back\" min=\"1\" max=\"90\" value=\"");
+o += ("> Approving sends the email (off: it saves a draft in Gmail)</label></div>\n\n  <p id=\"delivery-preview\" role=\"status\" class=\"note\"></p>\n  <script nonce=\"");
+o += R.out(c.csp_nonce);
+o += ("\">\n  (() => {\n    const form = document.getElementById(\"preferences\");\n    const preview = document.getElementById(\"delivery-preview\");\n    function describeDelivery() {\n      const { test_mode, test_recipient, send_enabled } = form.elements;\n      const recipient = test_mode.checked ? test_recipient.value.trim() : \"the recipient on each job\";\n      preview.classList.toggle(\"flag\", send_enabled.checked && !test_mode.checked);\n      preview.textContent = !recipient ? \"Enter a test address to save these settings.\"\n        : send_enabled.checked ? \"After saving, approval sends email to \" + recipient + \".\"\n        : \"After saving, approval creates a Gmail draft addressed to \" + recipient + \". Nothing is sent.\";\n    }\n    form.addEventListener(\"input\", describeDelivery);\n    describeDelivery();\n  })();\n  </script>\n  <h3 style=\"margin-top:22px\">Checking Gmail</h3>\n  <div class=\"row\"><label>Look at emails from the last <input type=\"number\" name=\"days_back\" min=\"1\" max=\"90\" value=\"");
 o += R.out(R.get(c.config, "days_back"));
 o += ("\" style=\"width:80px;font:inherit;padding:6px 8px;border:1px solid var(--border-strong);border-radius:7px\"> days</label></div>\n  <div class=\"row\"><label><input type=\"checkbox\" name=\"auto_check\" value=\"1\" ");
 o += R.out((R.truth(R.get(c.config, "auto_check")) ? "checked" : undefined));
@@ -1361,11 +1363,11 @@ o += ("<button type=\"button\" data-on-click=\"f263694d34\">Sign out</button>");
 }
 o += ("\n  </div>\n</div>\n\n<div class=\"card\" style=\"max-width:760px\">\n  <h3>Google Chat shortcut</h3>\n  <p class=\"muted\">Select a job in Google Chat, press the keys, and it opens here. It's a small extension for Chrome and Edge on a computer.</p>\n  <div class=\"row\"><a class=\"btn\" href=\"../extension.html\" target=\"_blank\">Show me the steps</a></div>\n</div>\n\n<div class=\"card\" style=\"max-width:760px\">\n  <h3>Your jobs</h3>\n  <p class=\"muted\">");
 o += R.out(c.store_info);
-o += ("</p>\n  <div class=\"row\">\n    ");
+o += (" Only encrypted copies require a password. Browser data, automatic backups and Excel files remain unencrypted.</p>\n  <div class=\"row\">\n    ");
 if (R.truth(c.can_backup)) {
 o += ("<button type=\"button\" data-on-click=\"c93cf41a9a\">");
 o += R.out((R.truth(c.has_backup) ? "Use another backup folder" : "Pick a backup folder"));
 o += ("</button>");
 }
-o += ("\n    <button type=\"button\" data-on-click=\"6d9c9c89b3\">Save a copy</button>\n    <a class=\"btn\" href=\"\u0001/export.xlsx\" download=\"applications.xlsx\">Download as Excel</a>\n    <button type=\"button\" data-on-click=\"28714ae0d7\">Use another account's jobs</button>\n  </div>\n</div>");
+o += ("\n    <button type=\"button\" data-on-click=\"432be59faf\">Save encrypted copy</button>\n    <button type=\"button\" data-on-click=\"6d9c9c89b3\">Save a copy (plain JSON)</button>\n    <a class=\"btn\" href=\"\u0001/export.xlsx\" download=\"applications.xlsx\">Download as Excel</a>\n    <button type=\"button\" data-on-click=\"a6d5c77c14\">Lock this tab</button>\n    <button type=\"button\" data-on-click=\"28714ae0d7\">Use another account's jobs</button>\n  </div>\n</div>");
 return o; };

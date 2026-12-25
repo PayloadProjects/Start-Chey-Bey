@@ -42,7 +42,15 @@ const file=async name=>JSON.parse(await ev(`const d=await navigator.storage.getD
 const slots=()=>ev(`const st=await import("/js/store.js"),o={};for(const x of await st.files()){const j=new st.Jobs(x.file);if(await j.has()){const d=await j.all();o[d.settings.gmail_address.split("@")[0]]=d}(await j.db).close()}return o`);
 const folder=async name=>{const r=await ev(`const {Backup}=await import("/js/backup.js");const d=await navigator.storage.getDirectory();return new Backup(await d.getDirectoryHandle(${JSON.stringify(name)})).read()`);assert.deepEqual(r.bad,[]);return r.db};
 const ids=db=>JSON.stringify(db.emails).match(/Java Developer (\w+?)\d/g)||[];
-const pure=(db,k,other)=>{assert.equal(db.settings.gmail_address,k+"@gmail.com");assert.ok(ids(db).length>0,"has jobs");assert.ok(!JSON.stringify(db).includes(other),`no trace of ${other}`);assert.equal(db.settings.test_mode,true)};
+const pure = (db, k, other) => {
+  assert.equal(db.settings.gmail_address, k + "@gmail.com");
+  assert.ok(ids(db).length > 0, "has jobs");
+  // The shared parser fingerprint is random-looking hex and can contain "abc" or "123".
+  const { rules, ...kv } = db.kv;
+  if (rules) assert.match(rules, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify({ ...db, kv }).includes(other), `no trace of ${other}`);
+  assert.equal(db.settings.test_mode, true);
+};
 const ask=()=>until(`document.getElementById("ask").open`,"question");const askText=()=>ev(`return document.getElementById("ask").innerText`);
 const inApp=()=>until(`!document.getElementById("app").hidden && document.getElementById("app").contentDocument?.querySelector("h1,h2,nav,aside")`,"app");
 const inAs=async(who,wait=2500)=>{await set({as:who+"@gmail.com"});await click("Sign in to Gmail");await sleep(wait)};

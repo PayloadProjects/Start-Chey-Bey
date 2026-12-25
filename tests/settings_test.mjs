@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { start, UNLOCK } from "./chrome.mjs";
+
+const { ev, until, click, go, done, errors } = await start({ port: 8271, locked: true, before: "delete window.showOpenFilePicker" });
+await go("/");
+await until('document.getElementById("lock")');
+await ev(UNLOCK);
+await go("/");
+await click("Start new jobs");
+await click("Start without");
+const doc = 'document.getElementById("app").contentDocument';
+await until(doc + '?.querySelector("nav")');
+await ev('document.getElementById("app").src = "app/?view=settings"');
+await until(doc + '?.getElementById("delivery-preview")?.textContent');
+const preview = await ev(`
+  const d = ${doc}, form = d.getElementById("preferences");
+  const text = () => d.getElementById("delivery-preview").textContent;
+  form.elements.test_recipient.value = "sample@example.com";
+  form.elements.send_enabled.click();
+  const test = text();
+  form.elements.test_mode.click();
+  const live = text();
+  form.elements.send_enabled.click();
+  return [test, live, text()];
+`);
+assert.match(preview[0], /sends email to sample@example.com/);
+assert.match(preview[1], /sends email to the recipient/);
+assert.match(preview[2], /Gmail draft/);
+await ev(`[...${doc}.querySelectorAll("button")].find(b => b.textContent === "Lock this tab").click()`);
+await until('document.getElementById("lock")');
+assert.equal(await ev('return localStorage.getItem("lock") === null && !window.JR'), true);
+assert.deepEqual(errors, []);
+console.log("Delivery preview and locking the current account passed.");
+await done(0);

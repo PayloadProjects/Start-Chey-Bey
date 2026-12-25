@@ -29,6 +29,14 @@
 </main>
 <!-- A question with a button for each answer (see choose in js/main.js) -->
 <dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title"></h2><p id="ask-text"></p><div id="ask-buttons"></div></dialog>
+<dialog id="copy-password" aria-labelledby="copy-title">
+  <form method="dialog">
+    <h2 id="copy-title"></h2><p></p>
+    <label>Password<input name="password" type="password" minlength="12" required autofocus></label>
+    <label>Repeat password<input name="confirmPassword" type="password" autocomplete="new-password" required></label>
+    <div class="row"><button class="primary" value="ok">Continue</button><button value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
 <input type="file" id="pick-db" accept=".json,application/json" hidden>
 <input type="file" id="pick-folder" webkitdirectory multiple hidden>
 <noscript>Start-Chey-Bey needs JavaScript.</noscript>

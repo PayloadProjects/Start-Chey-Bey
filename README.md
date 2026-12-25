@@ -12,7 +12,7 @@ only files, so GitHub Pages can host it. Your data stays with you:
 | On GitHub | Only the app's code. |
 
 Use **Chrome or Edge** on a computer. Firefox and Safari can't let a page write to a folder, so there you have no backup
-folder and use **Save a copy**. Safari may clear the data of a site you haven't opened for 7 days, so don't rely on it. Gmail is checked only while the tab is open. Word resumes (.docx) only for now, not PDF.
+folder and use **Save a copy**. Safari may clear the data of a site you haven't opened for 7 days, so don't rely on it. Gmail is checked only while the tab is open. Use Word (.docx) or searchable PDF resumes up to 18 MiB. PDFs are limited to 40 pages and 500,000 extracted characters. Scans need OCR first. PDF previews show the text used for matching. Gmail receives the original file.
 
 ## Try it
 
@@ -63,7 +63,9 @@ Use **+ CC** beside an address in the job description or enter multiple addresse
 - **On another computer**, or after the browser's data was cleared: **Open a backup folder** on the start screen.
 - **If something else changed the folder**, such as another computer, the app asks which jobs to keep. It never writes over them by itself.
 - **A jobs file from before December 2026** is copied in the first time you open it, and every job is read back and compared. The old file isn't changed.
-- **Save a copy** in Settings gives you everything as one file.
+- **Save encrypted copy** in Settings protects a single JSON download with a password of at least 12 characters. Keep the password separately. There is no password reset. Restore through **Open a saved jobs file** and enter the password. The browser database, automatic folder backups, plain JSON copies and Excel exports remain unencrypted.
+- **Lock this tab** in Settings clears the remembered passcode, drops the in-memory Gmail session and reloads the app. Save settings edits before locking.
+- If a resume or delivery setting changes after you open a job, reload and review it again. Missing manual attachments require an explicit selection.
 
 ## How it's kept safe
 
@@ -105,7 +107,7 @@ or the card is closed (remembered in that browser).
 After changing it, raise `version` in `extension/manifest.json` and make the download again:
 
 ```bash
-(cd extension && zip -X -q ../start-chey-bey-extension.zip manifest.json background.js site.js)
+make package
 ```
 
 ```bash
@@ -150,6 +152,20 @@ index.html + js/main.js   the tab that stays open: the jobs, resumes folder, Gma
 | `js/demo.js` | the made-up Gmail and resumes for `?demo` |
 | `js/gen/data.js` | the rules: skills, labels, word patterns, reply templates. Edit them there. |
 | `templates/` | the app's pages. `tools/build.py` turns them into `js/gen/templates.js`, which you don't edit. |
+
+## Local development
+
+Use Python 3.10+, Node 24+ and Make. From the repository root run
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+make serve
+```
+
+Visit http://127.0.0.1:8000/?demo for sample jobs. Run `make check` for artifact verification and portable tests. GitHub Actions runs these on pushes and pull requests. Run `make test` on macOS with Chrome for the full suite, including PDF files, encrypted copies, simulated Gmail, account switching with and without folders, and the extension.
+
+PDF text extraction loads Mozilla PDF.js 6.5.438 from `vendor/` on demand. The two minified modules and Apache license come from the `pdfjs-dist` npm distribution. To update, copy the matching main module, worker and license into a new versioned directory, change both paths in `js/pdf.js`, and run the browser tests.
 
 ## After changing something
 
