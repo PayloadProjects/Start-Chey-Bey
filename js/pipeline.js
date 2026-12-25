@@ -10,13 +10,41 @@ import { formatEmailDate, hex, match, now, strip, splitlines, words } from "./py
 
 export const DB_VERSION = 1;
 export const DEFAULT_SETTINGS = { gmail_address: "", candidate_name: "", candidate_phone: "", candidate_email: "",
-  test_mode: true, test_recipient: "", send_enabled: false, days_back: 30, auto_check: true, auto_check_seconds: 60 };
+  default_cc: "", chat_contacts: "", test_mode: true, test_recipient: "", send_enabled: false, days_back: 30, auto_check: true, auto_check_seconds: 60 };
 /** An empty jobs file. address: the Gmail account it is for, when that's known already. */
 export const newDb = (address = "") => ({ app: "job-replies", version: DB_VERSION, saved: "",
   settings: { ...DEFAULT_SETTINGS, gmail_address: address, candidate_email: address, test_recipient: address },
   emails: {}, submissions: [], notes: [], kv: {}, resumes: {}, gmail_seen: {}, bodies: {} });
-/** One plain email address: no names, lists or spaces, so a reply can never go to a second person. */
+/** Validate one mailbox at a time. */
 export const ADDRESS = /^[^\s@<>,;:"\x00-\x1f\x7f]+@[^\s@<>,;:"\x00-\x1f\x7f]+\.[^\s@<>,;:"\x00-\x1f\x7f]+$/;
+function singleMailbox(value) {
+  if (typeof value !== "string" || /[\r\n]/.test(value) || !ADDRESS.test(value.trim()) ||
+      value.trim().length > 254 || /[():;"\\[\]]/.test(value)) throw Error("Enter valid Cc addresses separated by commas.");
+  return value.trim();
+}
+
+export function checkedCc(value = "", to = "") {
+  if (typeof value !== "string" || /[\r\n]/.test(value)) throw Error("Enter valid Cc addresses separated by commas.");
+  if (!value.trim()) return "";
+  const seen = new Set([account(to)]);
+  return value.split(",").map(singleMailbox).filter(email => {
+    const key = account(email);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).join(", ");
+}
+
+export function chatContacts(text = "") {
+  const contacts = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const split = line.indexOf("="), name = line.slice(0, split).trim().toLowerCase();
+    if (split < 1 || !name || contacts.has(name)) throw Error("Use one unique name per line, e.g. Ravi = ravi@example.com.");
+    contacts.set(name, singleMailbox(line.slice(split + 1)));
+  }
+  return contacts;
+}
 /** One spelling for each Gmail account. Google ignores capitals, and at gmail.com also dots and anything after a "+". */
 export function account(address) {
   const [, name, host] = /^([^@]+)@([^@]+)$/.exec(String(address || "").trim().toLowerCase()) || [];
@@ -29,7 +57,7 @@ export const hasData = db => [db.emails, db.gmail_seen, db.submissions, db.notes
 export const JOB_ID = /^(?:chat-)?[0-9a-f]{16}$/;  // every id the app makes looks like this
 const isObject = v => !!v && typeof v === "object" && !Array.isArray(v);
 const WORDS = ["job_title", "end_client", "location", "work_mode", "employment_type", "duration", "pay_rate", "visa_requirements", "experience", "recruiter_name", "recruiter_company", "recruiter_email", "recruiter_phone", "job_description"];
-const ROW_WORDS = ["status", "subject", "sender", "received", "updated", "reply_to", "reply_subject", "reply_body", "resume_path", "shared_by", "source", "replied_at", "template_id", "error"];
+const ROW_WORDS = ["status", "subject", "sender", "received", "updated", "reply_to", "reply_cc", "reply_subject", "reply_body", "resume_path", "shared_by", "source", "replied_at", "template_id", "error"];
 const strings = v => Array.isArray(v) ? v.filter(x => typeof x === "string") : [];
 /** Makes sure every part of a job is the kind of value the pages expect, so a damaged or edited file can't stop the app from opening. */
 function tidy(row, odd) {
@@ -77,6 +105,8 @@ function checked(db) {
   const s = db.settings, between = (v, low, high, or) => Math.max(low, Math.min(high, Math.trunc(v) || or));
   for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) if (typeof v === "string" && typeof s[k] !== "string") s[k] = v;
   s.test_mode = s.test_mode !== false; s.send_enabled = s.send_enabled === true; s.auto_check = s.auto_check !== false;
+  try { s.default_cc = checkedCc(s.default_cc); } catch { s.default_cc = ""; }
+  try { chatContacts(s.chat_contacts); } catch { s.chat_contacts = ""; }
   if (!ADDRESS.test(s.test_recipient)) s.test_recipient = "";
   s.gmail_address = s.gmail_address.trim();
   if (!ADDRESS.test(s.gmail_address)) s.gmail_address = "";  // no owner: the app asks before it is used with an account
@@ -242,16 +272,36 @@ export class Pipeline {
     return `Application for ${job.job_title || "the open role"}` + (me ? ` – ${me}` : "");
   }
   /** A job description pasted from Google Chat. Returns its id. */
-  async addFromChat(text, sharedBy = "") {
+  async addFromChat(text, sharedBy = "", senderEmail = "") {
     text = ex.tame((text || "").replace(/\r\n/g, "\n").trim());
     if (text.length < 40) throw new Error("Paste the whole job description (it looks too short).");
-    if (!sharedBy.trim()) { const m = match(RX.pipeline_CHAT_HEADER, text); sharedBy = m ? m[1] : ""; }
+    if (!sharedBy.trim()) {
+      // Only accept an inline address in a timestamped sender header.
+      const header = /^([^\n<>]+?)\s*<([^<>\s]+@[^<>\s]+)>/.exec(text);
+      const m = match(RX.pipeline_CHAT_HEADER, header ? header[1] + text.slice(header[0].length) : text);
+      sharedBy = m ? m[1] : "";
+      if (m && header && !senderEmail) senderEmail = header[2];
+    }
+    const sender = senderEmail || sharedBy.trim().match(/<([^<>]+)>$/)?.[1] || sharedBy.trim();
+    let mailbox = "";
+    try { mailbox = singleMailbox(sender); } catch { /* A name alone is not a mailbox. */ }
     const id = "chat-" + (await hex("SHA-1", text.replace(/\s+/g, " ").toLowerCase())).slice(0, 16), old = this.get(id);
     if (old && old.status === "deleted") delete this.db.emails[id];
-    else if (old) throw new AlreadyAdded(id, old.status);
-    const first = splitlines(text).map(l => strip(l, " *#:-")).find(Boolean) || "", addrs = ex.addressesIn(text), to = addrs[0] || "";
+    else if (old) {
+      // A later extension import can supply missing sender data for the exact same pending post.
+      const name = sharedBy.trim();
+      if (old.source === "chat" && old.status === "pending_review" && senderEmail && mailbox && name &&
+          !old.original?.sender_email && (!old.shared_by || old.shared_by === name) &&
+          (!old.original?.shared_by || old.original.shared_by === name) && !sameAccount(old.reply_to, mailbox)) {
+        this.save(id, { shared_by: name, original: { ...old.original, shared_by: name, sender_email: mailbox } });
+        return id;
+      }
+      throw new AlreadyAdded(id, old.status);
+    }
+    const sharer = mailbox || chatContacts(this.settings.chat_contacts).get(sharedBy.trim().toLowerCase());
+    const first = splitlines(text).map(l => strip(l, " *#:-")).find(Boolean) || "", addrs = ex.addressesIn(text).filter(a => !sameAccount(a, sharer)), to = addrs[0] || "";
     const email = { id, from: "", reply_to: "", subject: first.slice(0, 150), date: formatEmailDate(), body: text, message_id_header: "",
-      references: "", to_guess: to, emails_found: addrs, shared_by: sharedBy };
+      references: "", to_guess: to, emails_found: addrs, shared_by: sharedBy.trim(), sender_email: mailbox };
     const job = ex.parseEmail(email);
     job.recruiter_email = to;
     job.recruiter_name = ex.nameFromAddress(to);
@@ -259,6 +309,28 @@ export class Pipeline {
     job.recruiter_phone = ex.phoneNear(text, to);
     this.queue(id, email, job, "chat", sharedBy.trim());
     return id;
+  }
+
+  defaultCc(item) {
+    const s = this.settings;
+    if (item.source !== "chat") return checkedCc(s.default_cc, item.reply_to);
+    // Only use a mailbox explicitly supplied as the sharer. Never guess from the job text.
+    const by = (item.shared_by || "").trim();
+    const email = by.match(/<([^<>]+)>$/)?.[1] || by;
+    try {
+      if (email && ADDRESS.test(email)) return checkedCc(email, item.reply_to);
+    } catch { /* A display name may contain punctuation. */ }
+    if (item.original?.shared_by === by && item.original.sender_email) {
+      try { return checkedCc(singleMailbox(item.original.sender_email), item.reply_to); } catch { return ""; }
+    }
+    return checkedCc(chatContacts(s.chat_contacts).get(by.toLowerCase()), item.reply_to);
+  }
+
+  // A rendered card can outlive a folder rescan or a settings change.
+  reviewState(item) {
+    const r = this.resumeFor(item), s = this.settings;
+    return JSON.stringify([item.message_id, r?.id, r?.sha256, !!r?.missing, this.owner,
+      s.send_enabled, s.test_mode, s.test_recipient, item.source === "chat" ? s.chat_contacts : s.default_cc]);
   }
 
   // ---------- replying ----------
@@ -270,7 +342,7 @@ export class Pipeline {
     return s.test_recipient;
   }
   /** Approve a reply: deliver(message, send) puts it in Gmail Drafts, or sends it when sending is on. */
-  async approve(id, subject, body, to, deliver) {
+  async approve(id, subject, body, to, deliver, cc = "") {
     const item = this.need(id, "pending_review"), r = this.resumeFor(item);
     if (this.busy?.has(id)) throw new Error("This reply is already on its way.");
     if (!r) throw new Error("No resume is attached. Pick your resumes folder on the Resumes page.");
@@ -278,11 +350,12 @@ export class Pipeline {
     to = (to || "").trim();
     if (!ADDRESS.test(to)) throw new Error("Type a valid email address in To.");
     subject = noEmoji(subject).replace(/\s+/g, " ").trim(); body = noEmoji(body.replace(/\r\n/g, "\n"));
-    const send = this.settings.send_enabled, message = { to: this.recipient(to), subject, body, original: item.original, resume: r };
+    const copy = this.settings.test_mode === false ? checkedCc(cc, to) : "";
+    const send = this.settings.send_enabled, message = { to: this.recipient(to), cc: copy, subject, body, original: item.original, resume: r };
     (this.busy ||= new Set()).add(id);
     try { await deliver(message, send); } finally { this.busy.delete(id); }
     delete this.db.bodies[id];
-    this.save(id, { status: send ? "sent" : "drafted", reply_to: to, reply_subject: subject, reply_body: body, replied_at: send ? now() : "" });
+    this.save(id, { status: send ? "sent" : "drafted", reply_to: to, reply_cc: copy, reply_subject: subject, reply_body: body, replied_at: send ? now() : "" });
   }
   reject(id) { this.need(id); delete this.db.bodies[id]; this.save(id, { status: "rejected" }); }
   /** Where to answer a waiting job that came from a LinkedIn message: the conversation there, or the email. "" for other jobs. */

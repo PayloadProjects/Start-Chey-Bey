@@ -18,7 +18,9 @@ for (const f of readdirSync(EXT)) assert.equal(readFileSync(`${EXT}/${f}`, "utf8
 
 // ---------- Pretend internet ----------
 const jd = n => `Java Developer ${n}\nLocation: Dallas, TX\nSkills: Java, AWS, Spring Boot\nSend resumes to joe${n}@vendor.com`;
-const post = n => `<div data-name="Ravi Kumar">Ravi Kumar</div><pre id="j${n}">${jd(n)}</pre>`;
+const post = n => n === 1
+  ? `<div data-message-id="one"><div data-name="Max" data-hovercard-id="max@example.com">Max</div><pre id="j1">${jd(1)}\nmax@example.com</pre></div>`
+  : `<div data-message-id="${n}"><div data-name="Ravi Kumar">Ravi Kumar</div><pre id="j${n}">${jd(n)}</pre></div>`;
 const TYPES = { html: "text/html", js: "text/javascript", css: "text/css", zip: "application/zip" };
 execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=test", "-keyout", tmp + "/key", "-out", tmp + "/cert"], { stdio: "ignore" });
 let oldSite = false;  // true: the version from before the extension
@@ -98,6 +100,43 @@ const has = (t, n) => until(page(t), `${app}?.body?.innerText.includes("Java Dev
 /** What is in the jobs file, saved inside the browser. */
 const saved = t => run(page(t), `await new Promise(r=>setTimeout(r,1500)); const st=await import(location.origin+"/Start-Chey-Bey/js/store.js"); return new st.Jobs(await st.recall("file")).all()`);
 
+// Read the packaged extension's result directly for ambiguous sender layouts.
+const probe = async html => {
+  await run(page(chat), `
+    document.getElementById("probe")?.remove();
+    const fixture = document.createElement("div");
+    fixture.id = "probe";
+    fixture.innerHTML = ${JSON.stringify(html)};
+    document.body.append(fixture);
+    const trigger = fixture.querySelector("[data-test-card]");
+    if (trigger) trigger.addEventListener("mouseover", () => {
+      const card = document.createElement("div");
+      card.setAttribute("role", "dialog");
+      card.innerHTML = trigger.dataset.testCard.split("|").map(v => "<div>" + v + "</div>").join("");
+      setTimeout(() => fixture.append(card), 150);
+    }, {once:true});
+    getSelection().selectAllChildren(fixture.querySelector("pre"));
+  `);
+  const job = await inExt(`const [t] = await chrome.tabs.query({url:"${CHAT}*"}); return selected(t, "")`);
+  assert.equal(job.text, "Selected job");
+  return job.senderEmail;
+};
+const selection = "<pre>Selected job</pre>";
+const mention = '<span data-name="Pat" data-hovercard-id="pat@example.org">@Pat</span>';
+assert.equal(await probe(`<div data-message-id="m" data-author-email="max@example.com">${selection}</div>`), "max@example.com");
+assert.equal(await probe(`<div data-message-id="m" data-sender-email="max@example.com"><div data-name="Pat" data-email="pat@example.org">Pat</div>${selection}</div>`), "");
+assert.equal(await probe(`<div data-message-id="old" data-sender-email="max@example.com"></div><div data-message-id="m">${selection}</div>`), "");
+assert.equal(await probe(`<div data-message-id="m"><div data-message-text>${mention}${selection}</div></div>`), "", "a mention is not the sender");
+assert.equal(await probe(`<div data-message-id="m"><div data-name="Max" data-email="max@example.com">Max</div><div data-message-text>${mention}${selection}</div></div>`), "max@example.com");
+assert.equal(await probe(`<div data-message-id="m">${mention}${selection}</div>`), "");
+assert.equal(await probe(`<div data-message-id="m"><div data-name="Max" data-email="max@example.com">Max</div><div data-name="Pat" data-email="pat@example.org">Pat</div>${selection}</div>`), "");
+assert.equal(await probe('<div><h3><span data-name="Alex" data-hovercard-id="alex@example.org">Alex</span></h3><div>' + selection + '</div></div>'), "alex@example.org");
+const profile = details => probe('<div data-message-id="m"><div data-name="Max" data-test-card="' + details + '">Max</div>' + selection + '</div>');
+assert.equal(await profile("Max|max@example.com"), "max@example.com");
+assert.equal(await profile("Max|max@example.com|other@example.com"), "");
+assert.equal(await profile("Pat|pat@example.com"), "");
+console.log("Sender metadata, conflicting addresses, adjacent messages and mentions passed.");
+
 // ---------- Checks ----------
 assert.equal(await press(""), CHAT); assert.match(await toast(), /Select the job description first/); console.log("1 nothing selected: stays in Chat and says so");
 
@@ -109,9 +148,12 @@ await until(page(site), `!document.getElementById("start-job").hidden`); assert.
 await click(site, "Start new jobs"); await click(site, "Start without resumes");
 await has(site, 1); await sleep(300); assert.equal(await queued(), 0); console.log("2 site closed: it opens, the job waits, and is added once the jobs file is open");
 
+const recipients = () => run(page(site), `const form=${app}.querySelector(location.hash || ".jc-reply"); const c=${app}.querySelector(":target .jc-reply") || form; return [c.elements.to.value,c.elements.cc.value]`);
+assert.deepEqual(await recipients(), ["joe1@vendor.com", "max@example.com"]);
 const card = () => run(page(site), `const f=document.getElementById("app"), l=new Promise(r=>f.addEventListener("load",r,{once:true})); f.src="app/?view=chat&x="+Math.random(); await l; return !f.contentDocument.getElementById("shortcut").hidden`);
 assert.equal(await card(), false);  // it works, so the steps aren't offered any more
 assert.equal(await press("j2"), SITE); await has(site, 2); console.log("3 site open: switches there and opens the job");
+assert.deepEqual(await recipients(), ["joe2@vendor.com", ""]);
 assert.equal(await press("j2"), CHAT); assert.match(await toast(), /already/i); console.log("4 a repeat: stays in Chat and says so");
 assert.equal(await press("short"), CHAT); assert.match(await toast(), /too short/); console.log("5 an error: stays in Chat and says so");
 
@@ -130,7 +172,7 @@ assert.equal(await press("j5"), SITE); await until(page(site), `document.getElem
 oldSite = false; await reload(site); await click(site, "Start without resumes"); await has(site, 5); console.log("8 an older open page asks for a reload, then the job is added");
 
 const db = await saved(site), jobs = Object.values(db.emails);
-assert.equal(jobs.length, 5); assert.ok(jobs.every(d => d.source === "chat" && d.shared_by === "Ravi Kumar" && d.status === "pending_review")); assert.equal(db.settings.test_mode, true);
+assert.equal(jobs.length, 5); assert.ok(jobs.every(d => d.source === "chat" && d.shared_by === (d.reply_to === "joe1@vendor.com" ? "Max" : "Ravi Kumar") && d.status === "pending_review")); assert.equal(db.settings.test_mode, true);
 console.log("9 five jobs saved once each, with who shared them, and test mode still on");
 
 // Another website: it holds the site's window, but can't reach in, and a message does nothing

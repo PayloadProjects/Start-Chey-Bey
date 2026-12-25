@@ -1,10 +1,18 @@
 {# Settings page of the browser version: what .env holds in the Mac app. Saved with your jobs. #}
-<form method="post" action="/settings" class="card" style="max-width:760px">
+<form id="preferences" method="post" action="/settings" class="card" style="max-width:760px">
   <h3>Your details</h3>
   <p class="muted">Used at the end of every reply.</p>
   <div class="row"><input type="text" name="candidate_name" value="{{ config.candidate_name }}" placeholder="Your name" aria-label="Your name"></div>
   <div class="row"><input type="text" name="candidate_phone" value="{{ config.candidate_phone }}" placeholder="Your phone" aria-label="Your phone"></div>
   <div class="row"><input type="text" name="candidate_email" value="{{ config.candidate_email }}" placeholder="Your email" aria-label="Your email"></div>
+
+  <h3 style="margin-top:22px">Default Cc</h3>
+  <p class="muted">Separate email addresses with commas. You can change or clear Cc on each job. Test mode always omits Cc.</p>
+  <div class="row"><label for="default-cc">Email jobs</label>
+    <input id="default-cc" type="email" name="default_cc" value="{{ config.default_cc }}" multiple placeholder="team@example.com, manager@example.com"></div>
+  <h3 style="margin-top:22px">Chat contacts</h3>
+  <p class="muted">Chat jobs copy the sharer’s email when available. For names only, enter one matching name and email per line. Email job defaults do not apply.</p>
+  <textarea name="chat_contacts" aria-label="Chat contacts" rows="4" style="width:100%" placeholder="Ravi Kumar = ravi@example.com">{{ config.chat_contacts }}</textarea>
 
   <h3 style="margin-top:22px">Test mode</h3>
   <div class="row"><label><input type="checkbox" name="test_mode" value="1" {{ 'checked' if config.test_mode }}> Replies go only to my test address, never to a recruiter</label></div>

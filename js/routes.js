@@ -3,7 +3,8 @@
 // {status, headers, body}; the pages are drawn from the same templates as the Mac app (see view.js).
 import { STATES } from "./gen/data.js";
 import { PLACEHOLDERS } from "./reply.js";
-import { ADDRESS, AlreadyAdded } from "./pipeline.js";
+import { addressesIn } from "./extract.js";
+import { ADDRESS, AlreadyAdded, checkedCc, chatContacts, sameAccount } from "./pipeline.js";
 import { epochMs, renderPage } from "./view.js";
 import { now } from "./py.js";
 import * as vendors from "./vendors.js";
@@ -131,8 +132,11 @@ export class Routes {
 
     switch (parts[2]) {
       case "approve":
-        try { await app.approve(id, form.subject || "", form.body || "", form.to || "", (m, send) => this.host.deliver(m, send)); }
-        catch (e) { return req.fetch ? json({ error: short(e) }, 400) : go({ error: short(e) }); }
+        try {
+          if (form.review_state !== app.reviewState(app.need(id, "pending_review")))
+            throw Error("The attachment or delivery settings changed. Reload and review this job again.");
+          await app.approve(id, form.subject || "", form.body || "", form.to || "", (m, send) => this.host.deliver(m, send), form.cc);
+        } catch (e) { return req.fetch ? json({ error: short(e) }, 400) : go({ error: short(e) }); }
         await this.host.saveNow();
         return req.fetch ? json({ ok: true }) : go();
       case "reject": {
@@ -148,7 +152,10 @@ export class Routes {
       case "template": return asJson(() => ({ body: app.useTemplate(id, form.template_id) }));
       case "details": return asJson(() => app.updateDetails(id, form));
       case "skills": return asJson(() => app.changeSkills(id, form.add, form.remove));
-      case "shared-by": return asJson(() => app.setSharedBy(id, form.name || ""));
+      case "shared-by": return asJson(() => {
+        app.setSharedBy(id, form.name || "");
+        return { cc: app.defaultCc(app.need(id)) };
+      });
       case "resume-choice":
         try { app.chooseResume(id, form.resume_id); } catch (e) { return go({ error: short(e) }); }
         return jobUrl(app.get(id));
@@ -159,7 +166,7 @@ export class Routes {
   async addFromChat(form, fetched) {
     const { app } = this;
     let id;
-    try { id = await app.addFromChat(form.text, form.shared_by); }
+    try { id = await app.addFromChat(form.text, form.shared_by, form.sender_email); }
     catch (e) {
       if (!(e instanceof AlreadyAdded)) return fetched ? json({ error: short(e) }, 400) : go({ error: short(e) });
       if (fetched) return json({ error: e.message, id: e.id, status: e.status }, 409);
@@ -174,6 +181,9 @@ export class Routes {
   saveSettings(form) {
     const s = { test_mode: !!form.test_mode, send_enabled: !!form.send_enabled, auto_check: !!form.auto_check };
     for (const k of ["candidate_name", "candidate_phone", "candidate_email", "test_recipient"]) s[k] = String(form[k] || "").replace(/\s+/g, " ").trim();
+    s.default_cc = checkedCc(form.default_cc);
+    s.chat_contacts = form.chat_contacts || "";
+    chatContacts(s.chat_contacts);
     if (s.test_recipient && !ADDRESS.test(s.test_recipient)) throw new Error("The test address isn't a valid email address. Nothing was saved.");
     if (s.test_mode && !s.test_recipient) throw new Error("Test mode needs a test address. Nothing was saved.");
     s.days_back = Math.max(1, Math.min(90, Math.trunc(form.days_back) || 30));
@@ -246,7 +256,7 @@ export class Routes {
       if (q("q").trim()) {
         const hit = matcher(q("q")), notes = new Map();
         for (const x of app.notes()) if (x.message_id) notes.set(x.message_id, [...(notes.get(x.message_id) || []), x.title + " " + x.body]);
-        rows = rows.filter(({ r }) => { const j = r.job; return hit([j.recruiter_name, j.recruiter_phone, j.recruiter_email, r.reply_to, j.recruiter_company, j.end_client, j.job_title, r.subject, j.location,
+        rows = rows.filter(({ r }) => { const j = r.job; return hit([j.recruiter_name, j.recruiter_phone, j.recruiter_email, r.reply_to, r.reply_cc, j.recruiter_company, j.end_client, j.job_title, r.subject, j.location,
           j.work_mode, j.pay_rate, j.employment_type, app.resumeFor(r)?.name, r.shared_by, r.source || "email", ...(notes.get(r.message_id) || [])]); });
       }
       rows.sort((a, b) => cmp(b.r.updated, a.r.updated));
@@ -277,7 +287,9 @@ export class Routes {
     if (only.length) found.rows = only.map(id => app.get(id)).filter(r => r && (view === "sent" ? DONE : ["pending_review"]).includes(r.status));
     const pending = view === "sent" ? [] : found.rows.map(i => {
       const r = app.resumeFor(i);
-      return { ...i, coverage_sort: Object.keys(i.tech_stack || {}).length ? i.coverage || 0 : 0, tailor_prompt: true, linkedin: app.linkedinLink(i), resume_scores: app.scoresFor(i),
+      const addresses = i.original?.emails_found || addressesIn(app.db.bodies[i.message_id] || i.job.job_description || "");
+      const others = addresses.filter(a => ADDRESS.test(a) && !sameAccount(a, i.reply_to));
+      return { ...i, others, review_state: app.reviewState(i), reply_cc: app.defaultCc(i), coverage_sort: Object.keys(i.tech_stack || {}).length ? i.coverage || 0 : 0, tailor_prompt: true, linkedin: app.linkedinLink(i), resume_scores: app.scoresFor(i),
         resume: r && r.missing ? { ...r, name: r.name + " (not in your folder)" } : r };
     });
     const notes = app.notes(), byJob = {};

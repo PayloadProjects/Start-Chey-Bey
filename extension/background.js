@@ -14,32 +14,131 @@ chrome.commands.onCommand.addListener((command, tab) => { if (command === "add-j
 chrome.runtime.onMessage.addListener(message => { if (message === "ready") handOver(); });  // only this extension's own site.js can send this
 
 // Runs inside the Google Chat page: the selected text and the sender's name shown above it.
-function readSelection() {
+async function readSelection() {
   const s = getSelection(), text = s.toString();
-  let by = "";
+  let by = "", senderEmail = "";
+  if (!text.trim() || !["chat.google.com", "mail.google.com"].includes(location.hostname))
+    return { text, by, senderEmail };
   try {
-    const a = s.getRangeAt(0).startContainer;
-    const els = [...document.querySelectorAll("[data-member-id],[data-name],[data-hovercard-id]")]
-      .filter(e => e.contains(a) || (a.compareDocumentPosition(e) & 2));
-    for (let i = els.length - 1; i >= 0; i--) {
-      const n = (els[i].getAttribute("data-name") || els[i].textContent || "").trim();
-      if (n && n.length < 60 && !n.includes("@") && /[A-Za-z]/.test(n)) { by = n; break; }
+    const range = s.getRangeAt(0), start = range.startContainer;
+    const el = start.nodeType === 1 ? start : start.parentElement;
+    const selector = "[data-message-id],[data-message-group-id],[role=listitem],[data-is-message]";
+    let message = el.closest(selector), author;
+    // Chat uses a level-three heading inside the sender's message group.
+    const headings = 'h3,[role="heading"][aria-level="3"]';
+    for (let group = el; group && group !== document.body; group = group.parentElement) {
+      const labels = [...group.querySelectorAll(headings)];
+      if (!labels.length) continue;
+      if (labels.length !== 1 || !group.contains(range.endContainer)) break;
+      const label = labels[0];
+      if (label.closest("blockquote,pre,[data-mention],[data-message-text]") ||
+          !(label.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)) break;
+      if (message && !message.contains(label) && group.querySelectorAll(selector).length > 1) break;
+      message = group;
+      author = label;
+      break;
     }
-  } catch (e) {}
-  return { text, by };
+    // Never take an address from another message, a mentioned person or the selected job text.
+    if (message && !message.contains(range.endContainer)) return { text, by, senderEmail };
+    const root = message || el.parentElement;
+    const bodySelector = "[data-message-text],[data-message-body],[data-message-content],[data-mention],[data-mention-id],blockquote,pre";
+    const isMention = node => node.closest(bodySelector) || /^@/.test(node.textContent.trim());
+    const candidates = [...root.querySelectorAll("[data-member-id],[data-name],[data-hovercard-id],[data-sender-email],[data-email],[email]")]
+      .filter(node => (node.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING)
+        && !node.contains(start) && !isMention(node) && (!message || node.closest(selector) === message));
+    const headers = candidates.filter(node => node.hasAttribute("data-name") || node.hasAttribute("data-member-id") || node.hasAttribute("data-sender-email"));
+    // A quoted or forwarded message can expose several people's contact cards.
+    if (message && !author && headers.length > 1) return { text, by, senderEmail };
+    const header = author || (message ? headers[0] : headers.at(-1));
+    if (header) {
+      const name = (author?.innerText || header.getAttribute("data-name") || header.textContent || "").trim();
+      if (name && name.length < 100 && !name.includes("@")) by = name;
+    }
+    if (message) {
+      const addresses = new Set();
+      const collect = (node, attrs) => {
+        for (const attr of attrs) {
+          const value = node.getAttribute(attr)?.trim();
+          if (value && /^[^@<>:,;\s]+@[^@<>:,;\s]+\.[^@<>:,;\s]+$/.test(value)) addresses.add(value.toLowerCase());
+        }
+      };
+      collect(message, ["data-sender-email", "data-author-email", "data-member-id"]);
+      if (header) {
+        const attrs = ["data-sender-email", "data-member-id", "data-hovercard-id", "data-email", "email"];
+        collect(header, attrs);
+        if (author) {
+          for (const node of candidates) {
+            if (node.contains(author) || author.contains(node) || node.getAttribute("data-name") === by)
+              collect(node, attrs);
+          }
+        }
+        for (const child of header.querySelectorAll("[data-hovercard-id],[data-email],[email]")) if (!isMention(child)) collect(child, attrs);
+      }
+      if (addresses.size === 1) senderEmail = [...addresses][0];
+      if (!addresses.size && header && by) {
+        // Trigger only the selected author's hover card. Ignore cards already open.
+        const cards = '[role="dialog"],[role="tooltip"],[data-profile-card],[data-hovercard],iframe';
+        const visible = node => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden"
+          && !node.closest('[aria-hidden="true"]');
+        const shown = () => [...document.querySelectorAll(cards)].filter(visible);
+        const before = new Set(shown());
+        const normalize = value => value.trim().replace(/\s+/g, " ").toLowerCase();
+        const target = header.querySelector("[data-hovercard-id],[data-member-id],[data-name]") || header.querySelector("span") || header;
+        const rect = target.getBoundingClientRect();
+        const fire = type => {
+          const EventType = type.startsWith("pointer") ? PointerEvent : MouseEvent;
+          target.dispatchEvent(new EventType(type, { bubbles: !/enter|leave/.test(type), view: window,
+            clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2, pointerType: "mouse" }));
+        };
+        try {
+          for (const type of ["pointerover", "pointerenter", "mouseover", "mouseenter", "mousemove"]) fire(type);
+          const deadline = performance.now() + 1800;
+          let previous = "";
+          while (performance.now() < deadline && header.isConnected) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            const found = new Set();
+            for (const panel of shown()) {
+              if (before.has(panel) || panel.contains(message) || panel.closest(bodySelector)) continue;
+              const card = panel.tagName === "IFRAME" ? panel.contentDocument?.body : panel;
+              if (!card) continue;
+              const lines = card.innerText.split(/\r?\n/).map(normalize);
+              const names = [card.getAttribute("aria-label"), card.getAttribute("data-name"), ...lines];
+              if (!names.some(n => n && normalize(n) === normalize(by))) continue;
+              const values = [...lines];
+              for (const node of card.querySelectorAll('a[href^="mailto:"],[data-email],[email]')) {
+                if (!visible(node)) continue;
+                values.push(node.getAttribute("data-email"), node.getAttribute("email"),
+                  node.getAttribute("href")?.match(/^mailto:([^?]+)/i)?.[1]);
+              }
+              for (const value of values) {
+                if (value && /^[^@<>:,;\s]+@[^@<>:,;\s]+\.[^@<>:,;\s]+$/.test(value.trim())) found.add(normalize(value));
+              }
+            }
+            if (found.size > 1) break;
+            const email = [...found][0];
+            if (email && email === previous) { senderEmail = email; break; }
+            previous = email;
+          }
+        } finally {
+          for (const type of ["pointerout", "pointerleave", "mouseout", "mouseleave"]) fire(type);
+        }
+      }
+    }
+  } catch { /* The user can enter a sender manually. */ }
+  return { text, by, senderEmail };
 }
 
 async function selected(tab, fallbackText) {
-  let text = fallbackText, by = "";
+  let job = { text: fallbackText, by: "", senderEmail: "" };
   try {
     const results = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, func: readSelection });
-    for (const r of results) {
-      const v = r.result || {};
-      if ((v.text || "").trim().length > text.trim().length) { text = v.text; by = v.by || by; }
-      else if (!by && v.by && v.text && v.text.trim() === text.trim()) by = v.by;
+    for (const { result: v } of results) {
+      if (!v?.text?.trim()) continue;
+      if (v.text.trim().length > job.text.trim().length ||
+          (v.text.trim() === job.text.trim() && !job.by && !job.senderEmail)) job = v;
     }
-  } catch (e) { /* pages we can't read: use the right-click selection */ }
-  return { text: text.trim(), by };
+  } catch { /* pages we can't read: use the right-click selection */ }
+  return { ...job, text: job.text.trim() };
 }
 
 // Give the job to the site, then go there. If nothing new was added (you already have this job, or nothing is selected),

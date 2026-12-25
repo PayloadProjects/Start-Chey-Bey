@@ -8,10 +8,14 @@ import { Pipeline, emailId, newDb } from "../js/pipeline.js";
 const dir = process.argv[2], mails = JSON.parse(readFileSync(dir + "/in.json", "utf8")), emails = [];
 for (const m of mails) { const e = toEmail(m); emails.push({ ...e, id: await emailId(e) }); }
 const file = Uint8Array.from({ length: 256 * 40 }, (_, i) => i % 256);
-const mime = buildMime({ from: "me@example.com", to: "tester@example.com\r\nBcc: evil@example.com", subject: "Re: Java Developer – Dallas 日本語 and a subject long enough to need more than one line ✓",
+const mime = buildMime({ cc: "copy@example.com", from: "me@example.com", to: "tester@example.com\r\nBcc: evil@example.com", subject: "Re: Java Developer – Dallas 日本語 and a subject long enough to need more than one line ✓",
   body: "Hi Priya,\n\nThanks – Sam ✓\n", original: emails[0], file, filename: "Sam Résumé.docx" });
 writeFileSync(dir + "/out.xlsx", Buffer.from(await xlsx([{ name: "One & two", columns: [{ label: "A" }, { label: "B" }], rows: [["=1+1 <x>", 5]] }]).arrayBuffer()));
 writeFileSync(dir + "/out.json", JSON.stringify({ emails, mime }));
+
+for (const cc of ["a@example.com,bad", "x@y.com\r\nBcc: theft@test.com", "invalid", "a@example.com;"]) {
+  assert.throws(() => buildMime({ cc }), /valid Cc/);
+}
 
 // ---------- A pretend Gmail ----------
 const timer = globalThis.setTimeout;
@@ -75,3 +79,24 @@ assert.deepEqual(sent, ["tester@example.com"]);
 assert.equal(item.status, "drafted");
 assert.equal(item.reply_to, "priya@vendor.com");
 checker.stop();
+
+
+// Parse both API payload shapes. Test mode must strip even a forged Cc submitted by a client.
+for (const send of [false, true]) {
+  for (const test of [false, true]) {
+    const p = new Pipeline(newDb("me@example.com"));
+    p.setResumes([message.resume].map(r => ({ ...r, name: "Resume", text: "Java Developer" })));
+    const id = await p.addFromChat("Java Developer in Dallas. Apply to jobs@example.com with resume.");
+    p.settings.send_enabled = send;
+    p.settings.test_mode = test;
+    const api = fresh(() => res(200, {}));
+    await p.approve(id, "Application", "Hello", "jobs@example.com", (m, live) => api.deliver(m, live), "copy@example.com,second@example.com");
+    const request = JSON.parse(calls[0].body);
+    const headers = Buffer.from((send ? request : request.message).raw, "base64url").toString().split("\r\n\r\n")[0];
+    assert.equal(calls[0].url, send ? "messages/send" : "drafts");
+    assert.ok(headers.includes(test ? "To: me@example.com" : "To: jobs@example.com"));
+    assert.equal(/^Cc:/m.test(headers), !test);
+    if (!test) assert.ok(headers.includes("Cc: copy@example.com, second@example.com"));
+    assert.equal(p.get(id).reply_cc, test ? "" : "copy@example.com, second@example.com");
+  }
+}

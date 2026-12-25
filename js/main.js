@@ -161,6 +161,9 @@ async function loadBackup() {
   if (mine.test_mode) Object.assign(db.settings, { test_mode: true, test_recipient: mine.test_recipient });
   if (!mine.send_enabled) db.settings.send_enabled = false;
   S.checker.stop();
+  // An externally changed folder must not silently add recipients.
+  db.settings.default_cc = mine.default_cc;
+  db.settings.chat_contacts = mine.chat_contacts;
   S.leaving = S.saver.stopped = true;
   while (S.saver.running) await S.saver.running.catch(() => {});
   await S.store.fill(db, state);
@@ -247,12 +250,12 @@ const host = {
   excel() {
     const a = S.app, date = s => (s || "").replace("T", " ").replace(/\+00:00$/, " UTC");
     const cols = ["Received", "Status", "Job Title", "End Client", "Location", "Work Mode", "Employment Type", "Duration", "Pay Rate", "Recruiter Name", "Recruiter Company", "Recruiter Email", "Recruiter Phone",
-      "Tech Stack", "Resume Coverage %", "Not In Resume", "Replied At", "Gmail Link", "Message ID", "Resume Sent", "Source", "Shared By"];
+      "Tech Stack", "Resume Coverage %", "Not In Resume", "Replied At", "Gmail Link", "Message ID", "Resume Sent", "Source", "Shared By", "Cc"];
     const status = d => d.source === "linkedin" ? "Replied on LinkedIn" : { pending_review: "Pending review", drafted: "Draft saved", sent: d.source === "chat" ? "Applied by email" : "Replied", rejected: "Not applying" }[d.status];
     const rows = a.byStatus("pending_review", "drafted", "sent", "rejected").map(d => {
       const j = d.job || {}, done = ["drafted", "sent"].includes(d.status), r = done && a.resumeFor(d);
       return [d.received, status(d), j.job_title, j.end_client, j.location, j.work_mode, j.employment_type, j.duration, j.pay_rate, j.recruiter_name, j.recruiter_company, d.reply_to || j.recruiter_email, j.recruiter_phone,
-        ts.asText(d.tech_stack || {}, "; "), d.coverage || 0, (d.missing || []).join(", "), date(d.replied_at), d.gmail_link, d.message_id, r ? r.name : "", { chat: "Chat", linkedin: "LinkedIn" }[d.source] || "Email", d.shared_by];
+        ts.asText(d.tech_stack || {}, "; "), d.coverage || 0, (d.missing || []).join(", "), date(d.replied_at), d.gmail_link, d.message_id, r ? r.name : "", { chat: "Chat", linkedin: "LinkedIn" }[d.source] || "Email", d.shared_by, d.reply_cc || ""];
     });
     const layout = a.layout();
     const subs = a.submissions().map((r, i) => layout.map(c => c.key === "sno" ? i + 1 : r[c.key] || ""));
@@ -333,11 +336,11 @@ window.JR = {
   switchDb: () => leaveFor(),
   /** A job from the Chrome extension (extension/background.js), for the jobs that are open. The extension calls this itself, so there
       is no message to listen for and another website has no way in. It can only add a job: never reply, or change a setting. */
-  async fromChat({ text, by, waited }) {
+  async fromChat({ text, by, senderEmail, waited }) {
     if (DEMO || S.elsewhere) return { type: "elsewhere" };
     try { localStorage.setItem("chatShortcut", "used"); } catch { /* private window */ }  // it's installed: the card with the steps can go
     if (!S.routes || S.leaving || S.saver.stopped) { $("start-job").hidden = false; return { type: "waiting" }; }
-    const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || "") }, true)).body);
+    const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || ""), sender_email: String(senderEmail || "") }, true)).body);
     if (!ok) { if (waited) note(error, true); return { type: "refused", info: error }; }
     const page = frame.contentWindow;
     if (page.jrShow) page.jrShow({ type: "added", id, title, info });

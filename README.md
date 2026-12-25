@@ -46,6 +46,12 @@ Jobs appear as they're found, and later checks take seconds.
 Limits while the app is "Testing": only people you list as test users can sign in, 100 at most, and Google asks for consent
 again every 7 days. Opening it to everyone means Google's verification, and for reading Gmail that includes a security review.
 
+## Copying someone on a reply
+
+Under **Settings → Default Cc**, enter optional comma-separated addresses for email jobs. Defaults apply to pending jobs when you open them. For a Chat job, **Shared by** can contain an email or a name with an address such as `Ravi <ravi@example.com>`. Extension 2.2 checks the selected message and then hovers over its sender for a matching profile card with one readable email address. Hidden or cross-origin profile details may be unavailable. For name-only messages, save a line such as Ravi = ravi@example.com in **Settings → Chat contacts**. Chat jobs never use the email job default.
+
+Use **+ CC** beside an address in the job description or enter multiple addresses separated by commas. Edit or clear **Cc** before approving a job. The **To** address stays separate. Test mode always omits Cc. Outside test mode the address appears in Gmail drafts and sent messages, in the application history and in the Excel export. The app omits a Cc that duplicates To.
+
 ## Where the jobs are kept, and the backup
 
 - **The browser's database** (`js/store.js`) holds each job by itself, with its long texts apart. Saving one job writes one job, however many there are.

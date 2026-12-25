@@ -76,7 +76,7 @@ button.ghost:hover { background: var(--surface-2); }
 button.danger { color: var(--red); }
 button svg, .btn svg { width: 15px; height: 15px; }
 .small-btn { font-size: 12px; padding: 4px 9px; }
-input[type=text], input[type=password], input[type=search], input:not([type]), textarea, select {
+input[type=text], input[type=email], input[type=password], input[type=search], input:not([type]), textarea, select {
   font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); padding: 7px 10px; width: 100%; transition: border-color .12s, box-shadow .12s; }
 input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99, 102, 241, .15); }
@@ -252,6 +252,8 @@ body.split .app { margin-right: var(--rpanel-w); }
 .jc-title .jc-to { display: block; margin-top: 2px; color: var(--text, #1d2939); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jc-title .jc-to b, .jc.open .jc-title .jc-to b { display: inline; font-size: inherit; font-weight: 600; letter-spacing: normal; white-space: nowrap; } .jc-title .jc-to i { font-style: normal; color: var(--muted); }
 .jc-title .jc-to::before { content: "✉"; margin-right: 5px; color: var(--muted); }
+.jc-title .jc-cc:not([hidden]) { display: block; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.jc-title .jc-cc[hidden] { display: none; }
 .jc-title .jc-to.none { color: var(--amber); }
 .jc.open .jc-title .jc-to { white-space: normal; overflow-wrap: anywhere; }
 .jc-cell { font-size: 13px; min-width: 0; } .jc-cell small { display: block; color: var(--muted); font-size: 12px; }
