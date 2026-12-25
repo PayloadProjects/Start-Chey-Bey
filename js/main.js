@@ -1,5 +1,6 @@
 // The page that stays open. It holds the jobs, the resumes folder and the Gmail sign-in, and answers the app's
 // pages (shown in the frame) through the service worker, the way app/web.py answers them on the Mac.
+import { protect, unlockCopy, copyPassword } from "./copies.js";
 import { CLIENT_ID } from "../config.js";
 import { Auth, Checker, Gmail } from "./gmail.js";
 import { Pipeline, checkDb, hasData, newDb, readDb, sameAccount } from "./pipeline.js";
@@ -109,8 +110,11 @@ const keep = values => DEMO ? null : st.keep(S.file, values).catch(e => console.
 
 // Going to another account's jobs always loads the page again, so a Gmail check, a save or a reply still running here can't reach the new ones.
 const replying = () => S.busy || frame.contentDocument?.querySelector("#undo.on");
-async function leaveFor(file) {
-  if (DEMO) return location.assign(location.pathname);
+async function leaveFor(file, lock = false) {
+  if (DEMO) {
+    if (lock) localStorage.removeItem("lock");
+    return location.assign(location.pathname);
+  }
   const wait = () => note("A reply is still on its way to Gmail. Try again in a moment.", true);
   if (replying()) return wait();
   S.checker.stop();
@@ -118,9 +122,13 @@ async function leaveFor(file) {
   if ((S.saver.dirty || S.saver.stopped) && await choose("Your last changes aren't saved", "The browser couldn't save them. If you leave now, those changes are lost.", [["leave", "Leave without saving"], ["stay", "Stay here"]], "stay") !== "leave") return S.checker.schedule();
   await S.saver.backup();
   if (replying()) { S.checker.schedule(); return wait(); }
+  if (lock) {
+    try { localStorage.removeItem("lock"); }
+    catch { S.checker.schedule(); return note("Browser storage is unavailable. Close the tab to end this session.", true); }
+  }
   S.leaving = S.saver.stopped = true;  // from here on nothing more is answered or saved by this page
   auth.drop();
-  await st.remember("file", file);
+  if (!lock) await st.remember("file", file);
   try { sessionStorage.removeItem(VIEW); } catch { /* private window */ }
   location.reload();
 }
@@ -161,6 +169,9 @@ async function loadBackup() {
   if (mine.test_mode) Object.assign(db.settings, { test_mode: true, test_recipient: mine.test_recipient });
   if (!mine.send_enabled) db.settings.send_enabled = false;
   S.checker.stop();
+  // An externally changed folder must not silently add recipients.
+  db.settings.default_cc = mine.default_cc;
+  db.settings.chat_contacts = mine.chat_contacts;
   S.leaving = S.saver.stopped = true;
   while (S.saver.running) await S.saver.running.catch(() => {});
   await S.store.fill(db, state);
@@ -194,8 +205,8 @@ async function useFolder(source) {
   if (!Array.isArray(source)) await keep({ folder: source });  // each account has its own resumes folder
   await scan();
 }
-async function scan() {
-  const list = await S.folder.scan(S.app.db.resumes), moved = S.app.setResumes(list);
+async function scan(force = false) {
+  const list = await S.folder.scan(S.app.db.resumes, force), moved = S.app.setResumes(list);
   says.folder = "";
   S.app.changed(); strip();
   return moved;
@@ -241,18 +252,18 @@ const host = {
   async resumeView(id) {
     const r = resume(id);
     let body;
-    try { body = r && await r.page(r.name); } catch (e) { body = "Couldn't show this file. Use Download instead."; }
+    try { body = r && await r.page(r.name); } catch (e) { body = "Couldn't show this file. Check the resumes folder again."; }
     return r && { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body };
   },
   excel() {
     const a = S.app, date = s => (s || "").replace("T", " ").replace(/\+00:00$/, " UTC");
     const cols = ["Received", "Status", "Job Title", "End Client", "Location", "Work Mode", "Employment Type", "Duration", "Pay Rate", "Recruiter Name", "Recruiter Company", "Recruiter Email", "Recruiter Phone",
-      "Tech Stack", "Resume Coverage %", "Not In Resume", "Replied At", "Gmail Link", "Message ID", "Resume Sent", "Source", "Shared By"];
+      "Tech Stack", "Resume Coverage %", "Not In Resume", "Replied At", "Gmail Link", "Message ID", "Resume Sent", "Source", "Shared By", "Cc"];
     const status = d => d.source === "linkedin" ? "Replied on LinkedIn" : { pending_review: "Pending review", drafted: "Draft saved", sent: d.source === "chat" ? "Applied by email" : "Replied", rejected: "Not applying" }[d.status];
     const rows = a.byStatus("pending_review", "drafted", "sent", "rejected").map(d => {
       const j = d.job || {}, done = ["drafted", "sent"].includes(d.status), r = done && a.resumeFor(d);
       return [d.received, status(d), j.job_title, j.end_client, j.location, j.work_mode, j.employment_type, j.duration, j.pay_rate, j.recruiter_name, j.recruiter_company, d.reply_to || j.recruiter_email, j.recruiter_phone,
-        ts.asText(d.tech_stack || {}, "; "), d.coverage || 0, (d.missing || []).join(", "), date(d.replied_at), d.gmail_link, d.message_id, r ? r.name : "", { chat: "Chat", linkedin: "LinkedIn" }[d.source] || "Email", d.shared_by];
+        ts.asText(d.tech_stack || {}, "; "), d.coverage || 0, (d.missing || []).join(", "), date(d.replied_at), d.gmail_link, d.message_id, r ? r.name : "", { chat: "Chat", linkedin: "LinkedIn" }[d.source] || "Email", d.shared_by, d.reply_cc || ""];
     });
     const layout = a.layout();
     const subs = a.submissions().map((r, i) => layout.map(c => c.key === "sno" ? i + 1 : r[c.key] || ""));
@@ -268,10 +279,14 @@ function download(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
-async function JRdownload() {
+async function JRdownload(encrypted = false) {
+  const password = encrypted === true ? await copyPassword(true) : null;
+  if (encrypted === true && !password) return;
   let db = S.app.db;
   if (!DEMO) { try { await S.saver.now(); db = await S.store.all(); } catch (e) { return note("Couldn't read everything for the copy: " + e.message, true); } }
-  download(new Blob([JSON.stringify(db)], { type: "application/json" }), `job-replies-${S.app.owner ? S.app.owner.split("@")[0].replace(/[^\w.-]/g, "") + "-" : ""}${new Date().toISOString().slice(0, 10)}.json`);
+  const text = JSON.stringify(db);
+  const content = password ? await protect(text, password) : text;
+  download(new Blob([content], { type: "application/json" }), `job-replies-${password ? "encrypted-" : S.app.owner ? S.app.owner.split("@")[0].replace(/[^\w.-]/g, "") + "-" : ""}${new Date().toISOString().slice(0, 10)}.json`);
 }
 
 // ---------- The app's frame ----------
@@ -290,8 +305,10 @@ frame.addEventListener("load", () => {
     const a = e.target.closest?.("a[href]"), path = a && a.origin === location.origin && a.pathname.startsWith(APP.pathname + "/") ? a.pathname.slice(APP.pathname.length) : "";
     if (path !== "/export.xlsx" && !/^\/resumes\/.+\/file$/.test(path)) return;
     e.preventDefault();
-    const r = await S.routes.handle({ method: "GET", path, query: new URLSearchParams() });
-    if (r.name) download(r.body, r.name); else note("That resume isn't in your folder right now.", true);
+    try {
+      const r = await S.routes.handle({ method: "GET", path, query: new URLSearchParams() });
+      if (r.name) download(r.body, r.name); else note("That resume isn't in your folder right now.", true);
+    } catch (error) { note("Download failed. " + error.message, true); }
   });
   doc.addEventListener("submit", e => {  // Check Gmail while signed out: sign in first (Google's window needs your click)
     if (DEMO || auth.ok || !new URL(e.target.action).pathname.endsWith("/process") || !CLIENT_ID) return;
@@ -326,18 +343,20 @@ window.JR = {
   signIn: () => signIn(), otherAccount: () => signIn(true), signOut() { auth.signOut(); S.checker.stop(); reloadIf("settings"); },
   pickResumes: pickFolder,
   async rescan() {
-    try { if (Array.isArray(S.folder.source)) return $("pick-folder").click(); const n = await scan(); note(n ? `Folder read again. ${n} waiting job(s) now have a better match.` : "Folder read again."); reload(); }
+    try { if (Array.isArray(S.folder.source)) return $("pick-folder").click(); const n = await scan(true); note(n ? `Folder read again. ${n} waiting job(s) now have a better match.` : "Folder read again."); reload(); }
     catch (e) { note("Couldn't read the folder: " + e.message, true); }
   },
-  downloadDb: JRdownload, pickBackup,
+  downloadDb: () => JRdownload(), pickBackup,
+  downloadProtected: () => JRdownload(true).catch(e => note("Could not encrypt this copy: " + e.message, true)),
   switchDb: () => leaveFor(),
+  lockNow: () => leaveFor(S.file, true),
   /** A job from the Chrome extension (extension/background.js), for the jobs that are open. The extension calls this itself, so there
       is no message to listen for and another website has no way in. It can only add a job: never reply, or change a setting. */
-  async fromChat({ text, by, waited }) {
+  async fromChat({ text, by, senderEmail, waited }) {
     if (DEMO || S.elsewhere) return { type: "elsewhere" };
     try { localStorage.setItem("chatShortcut", "used"); } catch { /* private window */ }  // it's installed: the card with the steps can go
     if (!S.routes || S.leaving || S.saver.stopped) { $("start-job").hidden = false; return { type: "waiting" }; }
-    const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || "") }, true)).body);
+    const { ok, id, title, info, error } = JSON.parse((await S.routes.addFromChat({ text: String(text), shared_by: String(by || ""), sender_email: String(senderEmail || "") }, true)).body);
     if (!ok) { if (waited) note(error, true); return { type: "refused", info: error }; }
     const page = frame.contentWindow;
     if (page.jrShow) page.jrShow({ type: "added", id, title, info });
@@ -422,14 +441,18 @@ async function newFile(address = "") {
   return { file };
 }
 /** A jobs file you pick by hand: {db, name}, or {known} when it was copied in before. Nothing is kept or changed yet. */
+async function importCopy(file) {
+  const text = await unlockCopy(await file.text(), copyPassword);
+  return { db: readDb(text), name: file.name };
+}
 async function pickFile() {
   if (st.canUseFiles) {
     const old = await st.pickExisting();
     for (const x of await st.files()) if (x.old && await x.old.isSameEntry(old)) return { known: x };
-    return { db: readDb(await (await old.getFile()).text()), name: old.name };
+    return importCopy(await old.getFile());
   }
   const f = await new Promise(done => { const box = $("pick-db"); box.value = ""; box.onchange = () => done(box.files[0]); box.oncancel = () => done(null); box.click(); });
-  return f && { db: readDb(await f.text()), name: f.name };
+  return f && importCopy(f);
 }
 /** The same for a backup folder: on a new computer, or after the browser's data was cleared. */
 async function pickFolderBackup() {
@@ -510,13 +533,13 @@ async function drawStart() {
   $("file-says").textContent = listed.length ? "Each Gmail account has its own jobs, so they never mix. Pick the account to work with, or start new jobs for another one." : ready ? `${name}: ${has ? has + " jobs" : "ready, no jobs yet"}${owner ? `, for ${owner}` : ""}.` + (ready.db.settings.test_mode ? ` Test mode is on: replies go only to ${ready.db.settings.test_recipient || "your own address"}.` : "")
     : st.canUseFiles ? "Your jobs, replies and notes are kept in this browser, on your computer. They save themselves." : "This browser keeps the jobs inside itself, and you save a copy from Settings. Chrome and Edge can also keep a backup folder by themselves.";
   if ($("backup-says")) $("backup-says").textContent = saved || S.pickedBackup ? `Folder: ${saved || S.pickedBackup}.` : "Make a new, empty folder, e.g. \"Start-Chey-Bey backup\". The app fills it by itself, and you can open it again on another computer.";
-  $("folder-says").textContent = folder ? `Folder: ${folder}.` : "The folder with your Word resumes. They're read here and never uploaded; only the one you approve goes out, attached to your reply.";
+  $("folder-says").textContent = folder ? `Folder: ${folder}.` : "The folder with your Word (.docx) and PDF resumes. They're read here and never uploaded; only the one you approve goes out, attached to your reply.";
 }
 $("start-body").addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b) start[b.dataset.do](b.dataset.at); });
 
 async function init() {
   if (window.top !== window.self) throw new Error("Start-Chey-Bey can't be used inside another website's page. Open it in its own tab.");
-  if (!navigator.serviceWorker || !window.isSecureContext) throw new Error("This browser window can't run Start-Chey-Bey. Use Chrome or Edge, in a normal window (not private), at an https address or localhost.");
+  if (!navigator.serviceWorker || !navigator.locks || !window.isSecureContext) throw new Error("This browser window can't run Start-Chey-Bey. Use Chrome or Edge, in a normal window (not private), at an https address or localhost.");
   // One open tab at a time, the demo too: sw.js asks every open tab, so a second one would answer and change things for the first
   if (!await new Promise(ok => navigator.locks.request("job-replies", { ifAvailable: true }, lock => { ok(!!lock); return lock ? new Promise(() => {}) : null; }))) {
     S.elsewhere = true;

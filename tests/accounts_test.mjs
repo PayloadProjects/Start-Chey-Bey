@@ -2,7 +2,7 @@
 //   node tests/accounts_test.mjs            with backup folders (Chrome, Edge)
 //   node tests/accounts_test.mjs nofiles    without (Firefox, Safari)
 // Not covered: Google's real window and the browser's own file and permission questions. Needs Chrome on a Mac, and ports 8147 and 9347 free.
-import { spawn } from "node:child_process"; import assert from "node:assert/strict"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process"; import assert from "node:assert/strict"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import { fileURLToPath } from "node:url"; import { UNLOCK } from "./chrome.mjs";
 const SITE=fileURLToPath(new URL("..",import.meta.url)), prof=mkdtempSync(tmpdir()+"/accounts-"), NOFILES=process.argv[2]==="nofiles";
 const web=spawn("python3",["-m","http.server","8147","--bind","127.0.0.1","--directory",SITE],{stdio:"ignore"});
 let over; web.on("exit",()=>{if(!over){console.error("Port 8147 is in use, so this would test another site.");done(1)}});
@@ -33,7 +33,7 @@ const stub=`if(window.top===window.self){
   const id=/messages\\/(\\w+)/.exec(u)[1];
   return j({id,threadId:id,payload:{mimeType:"text/plain",headers:[{name:"From",value:"Joe <joe@vendor.com>"},{name:"Subject",value:"Java Developer "+id+" - Dallas, TX"},{name:"Message-ID",value:"<"+id+"@v>"},{name:"Date",value:"Tue, 8 Dec 2026 10:00:00 -0600"}],body:{data:btoa("Job Title: Java Developer "+id+"\\nLocation: Dallas, TX\\nSkills: Java, AWS")}}})};
 }`;
-await send("Page.addScriptToEvaluateOnNewDocument",{source:stub});
+await send("Page.addScriptToEvaluateOnNewDocument",{source:UNLOCK+stub});
 const set=o=>ev(Object.entries(o).map(([k,v])=>`localStorage.setItem("T${k}",${JSON.stringify(JSON.stringify(v))})`).join(";"));
 const go=async()=>{await send("Page.navigate",{url:"http://localhost:8147/"});await sleep(400)};
 const click=async text=>{await until(`[...document.querySelectorAll("button")].some(b=>!b.disabled&&b.offsetParent&&b.textContent.includes(${JSON.stringify(text)}))`,"button "+text);await ev(`[...document.querySelectorAll("button")].find(b=>!b.disabled&&b.offsetParent&&b.textContent.includes(${JSON.stringify(text)})).click()`)};
@@ -42,7 +42,15 @@ const file=async name=>JSON.parse(await ev(`const d=await navigator.storage.getD
 const slots=()=>ev(`const st=await import("/js/store.js"),o={};for(const x of await st.files()){const j=new st.Jobs(x.file);if(await j.has()){const d=await j.all();o[d.settings.gmail_address.split("@")[0]]=d}(await j.db).close()}return o`);
 const folder=async name=>{const r=await ev(`const {Backup}=await import("/js/backup.js");const d=await navigator.storage.getDirectory();return new Backup(await d.getDirectoryHandle(${JSON.stringify(name)})).read()`);assert.deepEqual(r.bad,[]);return r.db};
 const ids=db=>JSON.stringify(db.emails).match(/Java Developer (\w+?)\d/g)||[];
-const pure=(db,k,other)=>{assert.equal(db.settings.gmail_address,k+"@gmail.com");assert.ok(ids(db).length>0,"has jobs");assert.ok(!JSON.stringify(db).includes(other),`no trace of ${other}`);assert.equal(db.settings.test_mode,true)};
+const pure = (db, k, other) => {
+  assert.equal(db.settings.gmail_address, k + "@gmail.com");
+  assert.ok(ids(db).length > 0, "has jobs");
+  // The shared parser fingerprint is random-looking hex and can contain "abc" or "123".
+  const { rules, ...kv } = db.kv;
+  if (rules) assert.match(rules, /^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify({ ...db, kv }).includes(other), `no trace of ${other}`);
+  assert.equal(db.settings.test_mode, true);
+};
 const ask=()=>until(`document.getElementById("ask").open`,"question");const askText=()=>ev(`return document.getElementById("ask").innerText`);
 const inApp=()=>until(`!document.getElementById("app").hidden && document.getElementById("app").contentDocument?.querySelector("h1,h2,nav,aside")`,"app");
 const inAs=async(who,wait=2500)=>{await set({as:who+"@gmail.com"});await click("Sign in to Gmail");await sleep(wait)};

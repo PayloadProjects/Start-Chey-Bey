@@ -22,10 +22,11 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .files { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .files button { display: flex; justify-content: space-between; gap: 12px; text-align: left; }
 .files .muted { font-weight: 400; }
-#ask { width: 480px; max-width: calc(100vw - 32px); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 22px 24px; background: var(--surface); color: inherit; }
-#ask::backdrop { background: rgb(15 23 42 / .45); }
-#ask h2 { margin: 0 0 8px; font-size: 17px; overflow-wrap: anywhere; }
-#ask p { margin: 0 0 16px; color: var(--muted); font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+:is(#ask, #copy-password) { width: 480px; max-width: calc(100vw - 32px); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-lg); padding: 22px 24px; background: var(--surface); color: inherit; }
+:is(#ask, #copy-password)::backdrop { background: rgb(15 23 42 / .45); }
+:is(#ask, #copy-password) h2 { margin: 0 0 8px; font-size: 17px; overflow-wrap: anywhere; }
+:is(#ask, #copy-password) p { margin: 0 0 16px; color: var(--muted); font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
 #ask-buttons { display: flex; flex-direction: column; gap: 8px; }
 #ask-buttons button { justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; }
 #start-job { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; font-size: 13px; background: var(--accent-soft); color: var(--accent-text); }
+#copy-password input { display:block; width:100%; margin:4px 0 14px; }

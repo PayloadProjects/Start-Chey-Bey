@@ -4,7 +4,7 @@
 import { automatedSender, tame } from "./extract.js";
 import { unescapeHtml } from "./py.js";
 import { RX } from "./gen/data.js";
-import { emailId, sameAccount } from "./pipeline.js";
+import { checkedCc, emailId, sameAccount } from "./pipeline.js";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me/";
 export const SCOPES = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.compose"];
@@ -129,8 +129,8 @@ export class Gmail {
   }
   full(id) { return this.call(`messages/${id}?format=full`, 60); }
 
-  async deliver({ to, subject, body, original, resume }, send) {
-    const raw = buildMime({ from: this.auth.address, to, subject, body, original, file: await resume.bytes(), filename: resume.id.split("/").pop() });
+  async deliver({ to, cc, subject, body, original, resume }, send) {
+    const raw = buildMime({ from: this.auth.address, to, cc, subject, body, original, file: await resume.bytes(), filename: resume.id.split("/").pop() });
     const message = { raw, ...(original.thread_id && sameSubject(subject, original.subject) && { threadId: original.thread_id }) };
     const post = (path, data, points) => this.call(path, points, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) }, true);
     const go = m => send ? post("messages/send", m, 100) : post("drafts", { message: m }, 10);
@@ -224,10 +224,13 @@ function encodeHeader(s) {
 }
 const TYPES = { pdf: "application/pdf", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 /** The whole email with the resume attached, ready for Gmail (base64url). */
-export function buildMime({ from, to, subject, body, original = {}, file, filename }) {
+export function buildMime({ from, to, cc, subject, body, original = {}, file, filename }) {
   const mark = "jobreplies_" + crypto.randomUUID().replace(/-/g, ""), name = oneLine(filename).replace(/["\\]/g, "");
   const ascii = name.replace(/[^\x20-\x7e]/g, "_"), id = oneLine(original.message_id_header);
-  const head = [`From: ${oneLine(from)}`, `To: ${oneLine(to)}`, `Subject: ${encodeHeader(subject)}`];
+  const copy = checkedCc(cc, to);
+  const head = [`From: ${oneLine(from)}`, `To: ${oneLine(to)}`];
+  if (copy) head.push(`Cc: ${copy}`);
+  head.push(`Subject: ${encodeHeader(subject)}`);
   if (id) head.push(`In-Reply-To: ${id}`, `References: ${[...oneLine(original.references).split(" ").filter(Boolean), id].join("\r\n ")}`);
   const mime = [...head, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${mark}"`, "",
     `--${mark}`, 'Content-Type: text/plain; charset="utf-8"', "Content-Transfer-Encoding: base64", "", lines76(b64(utf8(body.replace(/\r?\n/g, "\r\n")))),

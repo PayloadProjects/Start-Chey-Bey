@@ -12,7 +12,7 @@ only files, so GitHub Pages can host it. Your data stays with you:
 | On GitHub | Only the app's code. |
 
 Use **Chrome or Edge** on a computer. Firefox and Safari can't let a page write to a folder, so there you have no backup
-folder and use **Save a copy**. Safari may clear the data of a site you haven't opened for 7 days, so don't rely on it. Gmail is checked only while the tab is open. Word resumes (.docx) only for now, not PDF.
+folder and use **Save a copy**. Safari may clear the data of a site you haven't opened for 7 days, so don't rely on it. Gmail is checked only while the tab is open. Use Word (.docx) or searchable PDF resumes up to 18 MiB. PDFs are limited to 40 pages and 500,000 extracted characters. Scans need OCR first. PDF previews show the text used for matching. Gmail receives the original file.
 
 ## Try it
 
@@ -46,6 +46,12 @@ Jobs appear as they're found, and later checks take seconds.
 Limits while the app is "Testing": only people you list as test users can sign in, 100 at most, and Google asks for consent
 again every 7 days. Opening it to everyone means Google's verification, and for reading Gmail that includes a security review.
 
+## Copying someone on a reply
+
+Under **Settings → Default Cc**, enter optional comma-separated addresses for email jobs. Defaults apply to pending jobs when you open them. For a Chat job, **Shared by** can contain an email or a name with an address such as `Ravi <ravi@example.com>`. Extension 2.2 checks the selected message and then hovers over its sender for a matching profile card with one readable email address. Hidden or cross-origin profile details may be unavailable. For name-only messages, save a line such as Ravi = ravi@example.com in **Settings → Chat contacts**. Chat jobs never use the email job default.
+
+Use **+ CC** beside an address in the job description or enter multiple addresses separated by commas. Edit or clear **Cc** before approving a job. The **To** address stays separate. Test mode always omits Cc. Outside test mode the address appears in Gmail drafts and sent messages, in the application history and in the Excel export. The app omits a Cc that duplicates To.
+
 ## Where the jobs are kept, and the backup
 
 - **The browser's database** (`js/store.js`) holds each job by itself, with its long texts apart. Saving one job writes one job, however many there are.
@@ -57,7 +63,9 @@ again every 7 days. Opening it to everyone means Google's verification, and for 
 - **On another computer**, or after the browser's data was cleared: **Open a backup folder** on the start screen.
 - **If something else changed the folder**, such as another computer, the app asks which jobs to keep. It never writes over them by itself.
 - **A jobs file from before December 2026** is copied in the first time you open it, and every job is read back and compared. The old file isn't changed.
-- **Save a copy** in Settings gives you everything as one file.
+- **Save encrypted copy** in Settings protects a single JSON download with a password of at least 12 characters. Keep the password separately. There is no password reset. Restore through **Open a saved jobs file** and enter the password. The browser database, automatic folder backups, plain JSON copies and Excel exports remain unencrypted.
+- **Lock this tab** in Settings clears the remembered passcode, drops the in-memory Gmail session and reloads the app. Save settings edits before locking.
+- If a resume or delivery setting changes after you open a job, reload and review it again. Missing manual attachments require an explicit selection.
 
 ## How it's kept safe
 
@@ -99,12 +107,24 @@ or the card is closed (remembered in that browser).
 After changing it, raise `version` in `extension/manifest.json` and make the download again:
 
 ```bash
-(cd extension && zip -X -q ../start-chey-bey-extension.zip manifest.json background.js site.js)
+make package
 ```
 
 ```bash
 node tests/extension_test.mjs
 ```
+
+## The passcode
+
+Both pages (`index.html`, also as `?demo`, and `extension.html`) ask for a passcode before anything else runs or shows. A browser that had it right
+once isn't asked again. `js/lock.js` holds only its SHA-256 hash. To change it, put a new hash in `HASH` there; every browser is then asked again:
+
+```bash
+read -rs "p?New passcode: " && printf %s "$p" | shasum -a 256
+```
+
+It keeps casual visitors out and is **not strong security**: the check runs in the visitor's browser, and the site's files can still be opened by their
+address. A short passcode can also be worked out from its hash, so don't use one you use elsewhere.
 
 ## How it works
 
@@ -125,12 +145,27 @@ index.html + js/main.js   the tab that stays open: the jobs, resumes folder, Gma
 | `js/extract.js`, `js/techstack.js`, `js/matching.js` | reads an email, finds its skills, picks the resume that fits |
 | `js/reply.js`, `js/vendors.js` | writes the reply; groups recruiters by company |
 | `js/gmail.js` | sign-in, reading, drafts and sending, through Google's Gmail API |
+| `js/lock.js` | the passcode screen |
 | `js/start.js` | opens the app after checking for newer files, so an update shows at the next visit. A new file in `js/` goes on its list. |
 | `js/store.js`, `js/backup.js` | the browser's database; the backup folder |
 | `js/folder.js`, `js/docx.js` | the resumes folder; reading Word files and writing the Excel download |
 | `js/demo.js` | the made-up Gmail and resumes for `?demo` |
 | `js/gen/data.js` | the rules: skills, labels, word patterns, reply templates. Edit them there. |
 | `templates/` | the app's pages. `tools/build.py` turns them into `js/gen/templates.js`, which you don't edit. |
+
+## Local development
+
+Use Python 3.10+, Node 24+ and Make. From the repository root run
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+make serve
+```
+
+Visit http://127.0.0.1:8000/?demo for sample jobs. Run `make check` for artifact verification and portable tests. GitHub Actions runs these on pushes and pull requests. Run `make test` on macOS with Chrome for the full suite, including PDF files, encrypted copies, simulated Gmail, account switching with and without folders, and the extension.
+
+PDF text extraction loads Mozilla PDF.js 6.5.438 from `vendor/` on demand. The two minified modules and Apache license come from the `pdfjs-dist` npm distribution. To update, copy the matching main module, worker and license into a new versioned directory, change both paths in `js/pdf.js`, and run the browser tests.
 
 ## After changing something
 
@@ -140,7 +175,7 @@ The pages are the templates in `templates/`. After changing one, build again:
 .venv/bin/python tools/build.py
 ```
 
-Then run the checks. They need Node, and the last four need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
+Then run the checks. They need Node, and the last five need Chrome on a Mac (add `nofiles` to the accounts one for browsers without backup folders).
 
 ```bash
 python3 tests/mail_test.py
@@ -170,9 +205,14 @@ node tests/pages_test.mjs
 node tests/update_test.mjs
 ```
 
+```bash
+node tests/lock_test.mjs
+```
+
 `security_test.mjs` repeats the attacks from the December 2026 security check, and `accounts_test.mjs` changes Gmail accounts in real
 Chrome with a pretend Google. `storage_test.mjs` makes every kind of change and reads it back, and opens damaged, tampered and half-written
 backups. `pages_test.mjs` checks the long lists, and `update_test.mjs` that an update shows at the next visit.
+`lock_test.mjs` checks that nothing opens without the passcode; with `PASSCODE=…` in front it also types the right one.
 
 The site is at <https://payloadprojects.github.io/Start-Chey-Bey/>. A push to `main` publishes it. This repository is public: never put a
 jobs file, resume or password in it.

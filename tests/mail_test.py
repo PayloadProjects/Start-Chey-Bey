@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory() as d:
     raw = base64.urlsafe_b64decode(got["mime"] + "==")
     assert max(map(len, raw.split(b"\r\n"))) <= 998 and b"\n" not in raw.replace(b"\r\n", b"")
     r = email.message_from_bytes(raw, policy=email.policy.default)
+    assert r.get_all("Cc") == ["copy@example.com"]
     assert r["Bcc"] is None and r["Subject"] == "Re: Java Developer – Dallas 日本語 and a subject long enough to need more than one line ✓"
     assert r["In-Reply-To"] == "<a1@vendor.com>" and str(r["References"]).split() == ["<r1@x>", "<r2@x>", "<a1@vendor.com>"]
     assert r.get_body().get_content().replace("\r\n", "\n") == "Hi Priya,\n\nThanks – Sam ✓\n"

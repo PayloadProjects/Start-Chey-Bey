@@ -132,6 +132,7 @@
         <b>{{ job.job_title or item.subject }}</b>
         <span>{% if item.source == "chat" %}<em class="from {{ 'none' if not item.shared_by }}" style="--h: {{ (item.shared_by or '')|hue }}">{{ "From " ~ item.shared_by if item.shared_by else "Sender not set" }}</em>{% elif item.linkedin %}<em class="src linkedin" title="This came from a LinkedIn message, not a regular job email">LinkedIn message</em>{% else %}<em class="src email">Email</em>{% endif %}{{ job.recruiter_company or "Company not given" }}{{ " · for " ~ job.end_client if job.end_client }}<i class="when"></i></span>
         <span class="jc-to {{ 'none' if not item.reply_to }}" title="{{ ('Your reply goes to ' ~ (job.recruiter_name ~ ' ' if job.recruiter_name else '') ~ '<' ~ item.reply_to ~ '>') if item.reply_to else 'Type the address in the To field' }}">{% if item.reply_to %}To <b>{{ job.recruiter_name or item.reply_to.split("@")[0] }}</b> · <i>{{ item.reply_to }}</i>{% else %}No email address to send to yet{% endif %}</span>
+        <span class="jc-cc" {% if not item.reply_cc or settings.test_recipient %}hidden{% endif %}>Cc {{ item.reply_cc }}</span>
       </div>
       <div class="jc-cell {{ 'unset' if not job.location }}" data-show="location" {% if not job.location %}onclick="event.stopPropagation(); editDetail(this, 'location')" title="Click to add the location"{% endif %}>{{ job.location or "+ Add location" }}{% if job.work_mode and job.work_mode|lower not in (job.location or "")|lower %}<small>{{ job.work_mode }}</small>{% endif %}</div>
       <div class="jc-cell {{ 'unset' if not job.pay_rate }}" data-show="pay_rate" {% if not job.pay_rate %}onclick="event.stopPropagation(); editDetail(this, 'pay_rate')" title="Click to add the rate"{% endif %}>{{ job.pay_rate or "+ Add rate" }}{% if job.duration %}<small>{{ job.duration }}</small>{% endif %}</div>
@@ -150,6 +151,7 @@
 
     <div class="jc-body fit">
       <form method="post" action="/item/{{ item.message_id }}/approve" id="approve-{{ item.message_id }}" class="jc-reply">
+        <input type="hidden" name="review_state" value="{{ item.review_state }}">
         {% if item.linkedin %}
         <div class="li-note" role="note">
           <b>This is a LinkedIn message, not a regular job email</b>
@@ -166,10 +168,15 @@
         <div class="fields">
           <span class="label">To</span><span>
             <input type="text" name="to" value="{{ item.reply_to }}" list="to-{{ item.message_id }}" placeholder="Type the email address to apply to" oninput="showTo(this)">
-            {% set found = item.original.emails_found or [] %}
+            {% set found = item.others or [] %}
             <datalist id="to-{{ item.message_id }}">{% for a in found %}<option value="{{ a }}">{% endfor %}</datalist>
             {% if item.source == "chat" and not item.reply_to %}<span class="note flag">No email address in this job description. Type the one to apply to.</span>
-            {% elif found|length > 1 %}<span class="others">Also in the description: {% for a in found if a != item.reply_to %}<a href="#" onclick="event.preventDefault(); this.closest('form').to.value = this.textContent">{{ a }}</a>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+            {% elif found %}<span class="others">Also in the description: {% for a in found if a != item.reply_to %}<a href="#" onclick="event.preventDefault(); setRecipient(this)">{{ a }}</a> <button type="button" class="add-cc" onclick="addCc(this)" aria-label="CC {{ a }}" style="padding:1px 6px;font-size:12px" {% if settings.test_recipient %}disabled{% endif %}>+ CC</button>{{ ", " if not loop.last }}{% endfor %}</span>{% endif %}
+          </span>
+          <label class="label" for="cc-{{ item.message_id }}">Cc</label><span>
+            <input type="email" id="cc-{{ item.message_id }}" name="cc" value="{{ item.reply_cc }}" multiple
+              placeholder="{{ ('Email for ' ~ (item.shared_by or 'the person who shared this job')) if item.source == 'chat' else 'Optional · separate addresses with commas' }}" autocomplete="off" oninput="showCc(this)" {% if settings.test_recipient %}disabled{% endif %}>
+            {% if settings.test_recipient %}<small class="muted">Cc is off in test mode.</small>{% endif %}
           </span>
           <span class="label">Subject</span><input type="text" name="subject" value="{{ item.reply_subject }}">
           <span class="label">Template</span>
@@ -195,9 +202,9 @@
           <form method="post" action="/item/{{ item.message_id }}/resume-choice" class="sp-pick">
             <select name="resume_id" aria-label="Resume to attach" onchange="this.form.submit()">
               {% for r in item.resume_scores %}<option value="{{ r.id }}" {{ 'selected' if item.resume and item.resume.id == r.id }}>{{ r.name }} · fit {{ r.fit|round|int }} · {{ r.coverage }}% of skills{{ " · best match" if r.best }}{{ " · not a full resume" if not r.usable }}</option>{% endfor %}
-              {% if not item.resume %}<option value="" selected>(file not found, pick one)</option>{% endif %}
+              {% if not item.resume or item.resume.missing %}<option value="" selected disabled>(file not found, pick one)</option>{% endif %}
             </select>
-            {% if item.resume %}<a class="resume-link btn" data-id="{{ item.resume.id }}" data-name="{{ item.resume.name }}">View</a>{% endif %}
+            {% if item.resume and not item.resume.missing %}<a class="resume-link btn" data-id="{{ item.resume.id }}" data-name="{{ item.resume.name }}">View</a>{% endif %}
           </form>
           <div class="why-line">
           {% if top and item.tech_stack %}
@@ -243,7 +250,7 @@
         {% if item.source == "chat" %}
         <section class="sp sp-row">
           <b>Shared by</b>
-          <input class="sharedby" value="{{ item.shared_by or '' }}" list="sharers" aria-label="Shared with you by" placeholder="Who sent this in chat?"
+          <input class="sharedby" value="{{ item.shared_by or '' }}" list="sharers" aria-label="Shared with you by" placeholder="Name or email for Cc"
                  onchange="setSharer('{{ item.message_id }}', this)">
         </section>
         {% endif %}
@@ -307,7 +314,7 @@
         <b>{{ job.job_title or d.subject }}</b>
         <span><em class="src {{ d.source or 'email' }}">{{ {"chat": "Chat", "linkedin": "LinkedIn"}.get(d.source, "Email") }}</em>{{ job.recruiter_name or "—" }}{{ " · " ~ job.recruiter_company if job.recruiter_company }}{{ " · for " ~ job.end_client if job.end_client }}{{ " · shared by " ~ d.shared_by if d.shared_by }}</span>
       </div>
-      <div class="jc-cell">{{ d.reply_to or "—" }}{% if job.recruiter_phone %}<small>{{ job.recruiter_phone }}</small>{% endif %}</div>
+      <div class="jc-cell">{{ d.reply_to or "—" }}{% if d.reply_cc %}<small>Cc {{ d.reply_cc }}</small>{% endif %}{% if job.recruiter_phone %}<small>{{ job.recruiter_phone }}</small>{% endif %}</div>
       <div class="jc-cell">{{ job.location or "Location not given" }}<small>{{ job.pay_rate or "Rate not given" }}</small></div>
       <div class="jc-resume">
         {% if d.resume %}<a class="resume-link rname" data-id="{{ d.resume.id }}" data-name="{{ d.resume.name }}" title="Open the resume you sent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>{{ d.resume.name }}</a>{% else %}<span class="muted">No resume</span>{% endif %}
@@ -585,7 +592,7 @@ Thanks,
     <div class="chat-h"><b>Add a job from chat</b><span class="muted">Paste the whole job description. The app finds the details and the email address to apply to, picks your best resume and writes the email.</span></div>
     <textarea name="text" id="chatText" required placeholder="Paste the job description here…"></textarea>
     <div class="row" style="margin-top:10px">
-      <input type="text" name="shared_by" id="chatBy" list="sharers" placeholder="Who shared it? (optional, e.g. Ravi)" style="max-width:300px">
+      <input type="text" name="shared_by" id="chatBy" list="sharers" placeholder="Shared by (name or email for Cc)" style="max-width:300px">
       <datalist id="sharers">{% for n in sharers %}<option value="{{ n }}">{% endfor %}</datalist>
       <span class="spacer"></span>
       <button type="button" class="ghost" onclick="closeChat()">Cancel</button>
@@ -1096,6 +1103,25 @@ function closeDetails(card, reset) {
 }
 const editDetail = (cell, key) => editDetails(cell.closest(".jc"), key);
 // The "To" line on the card's header follows the To field, so you always see who the reply goes to before Apply.
+function setRecipient(link) {
+  const field = link.closest("form").elements.to;
+  field.value = link.textContent;
+  showTo(field);
+}
+function addCc(button) {
+  const { cc, to } = button.form.elements, email = button.previousElementSibling.textContent;
+  const addresses = cc.value.split(",").map(a => a.trim()).filter(Boolean);
+  if (![to.value.trim(), ...addresses].some(a => a.toLowerCase() === email.toLowerCase())) {
+    cc.value = [...addresses, email].join(", ");
+    showCc(cc);
+  }
+  cc.focus();
+}
+function showCc(input) {
+  const label = input.closest(".jc").querySelector(".jc-cc");
+  label.hidden = input.disabled || !input.value.trim();
+  label.textContent = "Cc " + input.value.trim();
+}
 function showTo(input) {
   const card = input.closest(".jc"), el = card.querySelector(".jc-to"), addr = input.value.trim();
   const name = (card.querySelector('.details-form [name="recruiter_name"]') || {}).value || addr.split("@")[0];
@@ -1215,7 +1241,16 @@ async function changeSkills(id, add, remove, el) {
 function setSharer(id, input) {  // who shared a chat job; saved straight away
   const body = new FormData(); body.append("name", input.value);
   fetch("/item/" + id + "/shared-by", {method: "POST", body, headers: {"X-Requested-With": "fetch"}})
-    .then(r => r.ok ? toast("Saved. It shows under " + (input.value || "Not set") + " next time the page loads.") : toast("Couldn't save that.", true));
+    .then(async r => {
+      if (!r.ok) throw Error();
+      const data = await r.json(), field = input.closest(".jc").querySelector('[name="cc"]');
+      if (input.value !== body.get("name")) return;
+      if (field.value === field.defaultValue) {
+        field.defaultValue = field.value = data.cc || "";
+        showCc(field);
+      }
+      toast("Saved. It shows under " + (input.value || "Not set") + " next time the page loads.");
+    }).catch(() => toast("Couldn't save that.", true));
 }
 function chatFromHash() {  // opened by the "Send to Start-Chey-Bey" bookmark
   if (!location.hash.startsWith("#chat=")) return;
@@ -1608,6 +1643,10 @@ function queueAction(list, kind) {
     }
   }
   if (!list.length) return;
+  if (kind === "apply") {
+    const invalid = list.map(c => c.querySelector('[name="cc"]')).find(input => !input.checkValidity());
+    if (invalid) { openJob(invalid.closest(".jc")); invalid.reportValidity(); return; }
+  }
   if (pending) flushPending();  // a new action sends the previous one straight away
   list.forEach(c => { c.classList.add("gone"); c.classList.remove("open"); c.querySelector(".sel").checked = false; });
   updateBulk(); refreshEmpty();
